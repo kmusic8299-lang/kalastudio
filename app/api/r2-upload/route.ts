@@ -10,9 +10,15 @@ export async function POST(req: Request) {
     const bucket = process.env.R2_BUCKET_NAME;
     const publicUrlBase = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
 
-    if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !publicUrlBase) {
+    if (
+      !accountId ||
+      !accessKeyId ||
+      !secretAccessKey ||
+      !bucket ||
+      !publicUrlBase
+    ) {
       return NextResponse.json(
-        { error: "R2 upload storage is not configured" },
+        { error: "R2 storage is not configured" },
         { status: 500 }
       );
     }
@@ -20,7 +26,10 @@ export async function POST(req: Request) {
     const s3 = new S3Client({
       region: "auto",
       endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-      credentials: { accessKeyId, secretAccessKey },
+      credentials: {
+        accessKeyId,
+        secretAccessKey,
+      },
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
     });

@@ -23,6 +23,28 @@ type Creation = {
   price: number | null;
 };
 
+function makeSafeFilename(title: string, fallbackExt = "") {
+  const cleaned = title
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const base = cleaned || "download";
+  if (!fallbackExt || base.toLowerCase().endsWith(fallbackExt.toLowerCase())) {
+    return base;
+  }
+  return `${base}${fallbackExt}`;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
 export default function PurchasesPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -106,7 +128,7 @@ export default function PurchasesPage() {
     [orders]
   );
 
-  const downloadOrder = async (orderId: number | string) => {
+  const downloadOrder = async (orderId: number | string, title?: string) => {
     setDownloadingId(String(orderId));
     setError(null);
 
@@ -118,16 +140,52 @@ export default function PurchasesPage() {
         return;
       }
 
-      const response = await fetch(`/api/downloads/${encodeURIComponent(String(orderId))}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const payload = (await response.json()) as { url?: string; error?: string };
+      const response = await fetch(
+        `/api/downloads/${encodeURIComponent(String(orderId))}`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
 
-      if (!response.ok || !payload.url) {
-        throw new Error(payload.error || "Unable to download this purchase.");
+      const contentType = response.headers.get("content-type") || "";
+
+      if (!response.ok) {
+        const errPayload = contentType.includes("application/json")
+          ? ((await response.json()) as { error?: string })
+          : null;
+        throw new Error(errPayload?.error || "Unable to download this purchase.");
       }
 
-      window.location.assign(payload.url);
+      if (contentType.includes("application/json")) {
+        const payload = (await response.json()) as { url?: string; error?: string };
+        if (!payload.url) {
+          throw new Error(payload.error || "Unable to download this purchase.");
+        }
+
+        const extMatch = payload.url.split("?")[0].match(/\.[a-zA-Z0-9]{2,5}$/);
+        const filename = makeSafeFilename(
+          title || `purchase-${String(orderId)}`,
+          extMatch ? extMatch[0] : ""
+        );
+
+        try {
+          const fileRes = await fetch(payload.url);
+          if (!fileRes.ok) throw new Error("Fetch failed");
+          const blob = await fileRes.blob();
+          triggerBlobDownload(blob, filename);
+        } catch {
+          window.location.assign(payload.url);
+        }
+        return;
+      }
+
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      const filename =
+        match?.[1] ||
+        makeSafeFilename(title || `purchase-${String(orderId)}`, ".txt");
+      const blob = await response.blob();
+      triggerBlobDownload(blob, filename);
     } catch (downloadError) {
       setError(
         downloadError instanceof Error
@@ -144,7 +202,9 @@ export default function PurchasesPage() {
       <div className="mx-auto max-w-4xl">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-400">K Studio</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-400">
+              K Studio
+            </p>
             <h1 className="mt-1 text-2xl font-bold">Purchases</h1>
           </div>
           <Link
@@ -208,7 +268,7 @@ export default function PurchasesPage() {
 
                   <button
                     type="button"
-                    onClick={() => downloadOrder(order.id)}
+                    onClick={() => downloadOrder(order.id, creation?.title)}
                     disabled={isDownloading}
                     className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                   >

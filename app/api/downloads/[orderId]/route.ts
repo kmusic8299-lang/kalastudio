@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +8,68 @@ function getBearerToken(request: Request) {
   const authorization = request.headers.get("authorization");
   if (!authorization?.toLowerCase().startsWith("bearer ")) return null;
   return authorization.slice(7).trim() || null;
+}
+
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function sanitizeDownloadFilename(rawKey: string) {
+  const baseName = rawKey.split("/").pop() || "download";
+  const withoutQuery = baseName.split("?")[0];
+  const cleaned = withoutQuery
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "_")
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "");
+  return cleaned || "download";
+}
+
+function extractR2Key(
+  fileUrl: string,
+  r2PublicUrl?: string,
+  bucketName?: string
+): string | null {
+  const trimmed = fileUrl.trim();
+  if (!trimmed) return null;
+
+  let candidateKey: string | null = null;
+
+  if (r2PublicUrl) {
+    const normalizedBase = r2PublicUrl.replace(/\/+$/, "");
+    if (trimmed.startsWith(normalizedBase + "/")) {
+      candidateKey = trimmed.slice(normalizedBase.length + 1).split("?")[0];
+    }
+  }
+
+  if (!candidateKey) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.hostname.endsWith(".r2.cloudflarestorage.com")) {
+        candidateKey = parsed.pathname;
+      }
+    } catch {
+      // Not a full URL.
+    }
+  }
+
+  if (!candidateKey && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+    candidateKey = trimmed.split("?")[0];
+  }
+
+  if (!candidateKey) return null;
+
+  let key = safeDecode(candidateKey).replace(/^\/+/, "");
+  if (bucketName && key.startsWith(`${bucketName}/`)) {
+    key = key.slice(bucketName.length + 1);
+  }
+
+  return key || null;
 }
 
 export async function GET(
@@ -97,7 +158,7 @@ export async function GET(
 
   const { data: creation, error: creationError } = await serviceClient
     .from("creations")
-    .select("file_url,mp3_url,wav_url,stems_url")
+    .select("*")
     .eq("id", order.creation_id)
     .maybeSingle();
 
@@ -113,45 +174,89 @@ export async function GET(
     creation?.file_url;
 
   if (!fileUrl) {
-    return NextResponse.json({ error: "No downloadable file is available" }, { status: 404 });
+    const lyricsText =
+      creation?.lyrics_text ||
+      creation?.lyrics ||
+      creation?.content ||
+      null;
+
+    if (typeof lyricsText === "string" && lyricsText.trim().length > 0) {
+      const filename = `${sanitizeDownloadFilename(
+        creation?.title || `lyrics-${order.creation_id}`
+      )}.txt`;
+      return new NextResponse(lyricsText, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    return NextResponse.json(
+      { error: "No downloadable file is available" },
+      { status: 404 }
+    );
   }
 
   const r2PublicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
-  if (r2PublicUrl) {
-    const normalizedBase = r2PublicUrl.replace(/\/+$/, "");
-    if (fileUrl.startsWith(normalizedBase + "/")) {
-      const key = decodeURIComponent(fileUrl.slice(normalizedBase.length + 1));
-      const accountId = process.env.R2_ACCOUNT_ID;
-      const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-      const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-      const bucket = process.env.R2_BUCKET_NAME;
+  const bucket = process.env.R2_BUCKET_NAME;
+  const r2Key = extractR2Key(fileUrl, r2PublicUrl, bucket);
 
-      if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
-        return NextResponse.json(
-          { error: "Download storage is not configured" },
-          { status: 500 }
-        );
-      }
+  if (r2Key) {
+    const accountId = process.env.R2_ACCOUNT_ID;
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
 
-      const r2 = new S3Client({
-        region: "auto",
-        endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-        credentials: { accessKeyId, secretAccessKey },
-        requestChecksumCalculation: "WHEN_REQUIRED",
-        responseChecksumValidation: "WHEN_REQUIRED",
-      });
+    if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
+      return NextResponse.json(
+        { error: "Download storage is not configured" },
+        { status: 500 }
+      );
+    }
 
-      const url = await getSignedUrl(
-        r2,
+    const r2 = new S3Client({
+      region: "auto",
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId, secretAccessKey },
+      forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
+
+    try {
+      const obj = await r2.send(
         new GetObjectCommand({
           Bucket: bucket,
-          Key: key,
-          ResponseContentDisposition: "attachment",
-        }),
-        { expiresIn: 300 }
+          Key: r2Key,
+        })
       );
 
-      return NextResponse.json({ url, expiresIn: 300 });
+      if (!obj.Body) {
+        return NextResponse.json({ error: "File body is empty" }, { status: 404 });
+      }
+
+      const filename = sanitizeDownloadFilename(r2Key);
+      const webStream = obj.Body.transformToWebStream();
+
+      return new NextResponse(webStream, {
+        status: 200,
+        headers: {
+          "Content-Type": obj.ContentType || "application/octet-stream",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch (err) {
+      console.error("R2 stream download error:", { bucket, r2Key, err });
+      if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+        return NextResponse.json({ url: fileUrl, fallback: true });
+      }
+      return NextResponse.json(
+        { error: "Failed to stream file from storage" },
+        { status: 502 }
+      );
     }
   }
 
@@ -161,10 +266,10 @@ export async function GET(
       /^\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)$/
     );
     if (match) {
-      const bucket = decodeURIComponent(match[1]);
-      const path = decodeURIComponent(match[2]);
+      const storageBucket = safeDecode(match[1]);
+      const path = safeDecode(match[2]);
       const { data, error } = await serviceClient.storage
-        .from(bucket)
+        .from(storageBucket)
         .createSignedUrl(path, 300, { download: true });
 
       if (error || !data?.signedUrl) {

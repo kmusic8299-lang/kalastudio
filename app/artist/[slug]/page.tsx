@@ -62,6 +62,18 @@ type ProfileRow = {
 
 type ThemeKey = "beat22" | "gold" | "purple" | "white";
 
+const FILTER_CATEGORIES = [
+  "All",
+  "Beat",
+  "Composition",
+  "Sample Pack",
+  "Lyrics",
+  "Poetry",
+  "Cover Art",
+  "Visualiser",
+  "Royalty-Free",
+];
+
 const THEMES: Record<
   ThemeKey,
   {
@@ -174,6 +186,7 @@ export default function ArtistProfilePage() {
   const [items, setItems] = useState<Creation[]>([]);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState("All");
   const [showAll, setShowAll] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(120);
@@ -253,6 +266,17 @@ export default function ArtistProfilePage() {
     profile?.display_name || (items[0] ? getArtistDisplayName(items[0]) : slug || "Artist");
   const artistEmail = profile?.email || items[0]?.user_email || null;
 
+  const artistRoles = useMemo(() => {
+    const roles: string[] = [];
+    const cats = new Set(items.map((i) => i.category));
+    if (cats.has("Beat") || cats.has("Sample Pack")) roles.push("Producer");
+    if (cats.has("Lyrics")) roles.push("Lyricist");
+    if (cats.has("Composition")) roles.push("Composer");
+    if (cats.has("Poetry")) roles.push("Poet");
+    if (cats.has("Cover Art") || cats.has("Visualiser")) roles.push("Visual Artist");
+    return roles.length ? roles : ["Creator"];
+  }, [items]);
+
   const joinedLabel = useMemo(() => {
     const raw = items[items.length - 1]?.created_at;
     if (!raw) return "Joined K Studio";
@@ -269,7 +293,24 @@ export default function ArtistProfilePage() {
     return sum >= 1000 ? `${(sum / 1000).toFixed(1)}K` : String(sum);
   }, [items, playCounts]);
 
-  const visibleItems = showAll ? items : items.slice(0, 7);
+  const availableFilters = useMemo(() => {
+    const present = new Set(items.map((i) => i.category));
+    if (items.some((i) => i.is_royalty_free || Number(i.price) === 0)) {
+      present.add("Royalty-Free");
+    }
+    const dynamic = FILTER_CATEGORIES.filter((cat) => cat === "All" || present.has(cat));
+    return dynamic.length > 1 ? dynamic : FILTER_CATEGORIES;
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    if (selectedCategory === "All") return items;
+    if (selectedCategory === "Royalty-Free") {
+      return items.filter((i) => i.is_royalty_free || Number(i.price) === 0);
+    }
+    return items.filter((i) => i.category === selectedCategory);
+  }, [items, selectedCategory]);
+
+  const visibleItems = showAll ? filteredItems : filteredItems.slice(0, 18);
 
   const playableTracks = useMemo(
     () =>
@@ -397,7 +438,7 @@ export default function ArtistProfilePage() {
   };
 
   return (
-    <main className={`min-h-screen ${currentTrack ? "pb-28" : "pb-16"} ${theme.bg}`}>
+    <main className={`min-h-screen ${currentTrack ? "pb-24" : "pb-12"} ${theme.bg}`}>
       <audio
         ref={audioRef}
         onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime || 0)}
@@ -405,51 +446,60 @@ export default function ArtistProfilePage() {
         onEnded={playNext}
       />
 
-      {/* K Studio Header */}
       <nav className={`sticky top-0 z-30 border-b backdrop-blur ${theme.navBg}`}>
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link href="/" className={`inline-flex items-center gap-2 text-xs font-bold sm:text-sm ${theme.subtleText}`}>
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
+          <Link href="/" className={`inline-flex items-center gap-2 text-xs font-bold ${theme.subtleText}`}>
             <ArrowLeft className="h-4 w-4" />
             <span>Back to K Studio</span>
           </Link>
-          <div className="flex items-center gap-2 font-bold">
-            <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
+          <div className="flex items-center gap-1.5 text-sm font-bold">
+            <Sparkles className={`h-4 w-4 ${theme.accentText}`} />
             <span>Creator Catalog</span>
           </div>
         </div>
       </nav>
 
-      {/* Soft Ambient Banner */}
       <div className={`bg-gradient-to-b ${theme.heroGlow}`}>
-        <div className="mx-auto max-w-5xl space-y-6 px-4 pt-6">
-          {/* Profile Bento Layout */}
-          <section className={`rounded-3xl border p-5 sm:p-7 ${theme.cardBg} ${theme.cardBorder}`}>
-            <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-              <div className="flex items-start gap-4 sm:items-center">
-                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-current/20 bg-black/30 sm:h-24 sm:w-24">
+        <div className="mx-auto max-w-6xl space-y-4 px-3 pt-4 sm:px-4">
+          {/* Compact Profile Card */}
+          <section className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
+            <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-start gap-3.5 sm:items-center">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-current/20 bg-black/30 sm:h-20 sm:w-20">
                   {profile?.avatar_url ? (
                     <img src={profile.avatar_url} alt={artistName} className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
-                      <User className={`h-9 w-9 ${theme.accentText}`} />
+                      <User className={`h-8 w-8 ${theme.accentText}`} />
                     </div>
                   )}
                 </div>
 
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="truncate text-xl font-extrabold tracking-tight sm:text-3xl">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h1 className="truncate text-lg font-extrabold tracking-tight sm:text-2xl">
                       {artistName}
                     </h1>
-                    <BadgeCheck className={`h-5 w-5 ${theme.accentText}`} />
-                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${theme.accentBg}`}>
+                    <BadgeCheck className={`h-4 w-4 ${theme.accentText}`} />
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${theme.accentBg}`}>
                       PRO
                     </span>
                   </div>
-                  <p className={`mt-1 max-w-xl text-xs sm:text-sm ${theme.subtleText}`}>
-                    {profile?.bio || `Independent creator catalog on K Studio.`}
+
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {artistRoles.map((role) => (
+                      <span
+                        key={role}
+                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${theme.buttonOutline}`}
+                      >
+                        {role}
+                      </span>
+                    ))}
+                  </div>
+
+                  <p className={`mt-1 line-clamp-1 text-xs ${theme.subtleText}`}>
+                    {profile?.bio || "Independent creator catalog on K Studio."} • {joinedLabel}
                   </p>
-                  <p className={`mt-1 text-[11px] ${theme.subtleText}`}>{joinedLabel}</p>
                 </div>
               </div>
 
@@ -457,127 +507,139 @@ export default function ArtistProfilePage() {
                 <button
                   type="button"
                   onClick={toggleFollow}
-                  className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition ${
                     isFollowing
                       ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                       : `${theme.accentBg} ${theme.accentHover}`
                   }`}
                 >
-                  <UserPlus className="h-4 w-4" />
+                  <UserPlus className="h-3.5 w-3.5" />
                   <span>{isFollowing ? "Following" : "Follow"}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleQuickDm}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-bold ${theme.buttonOutline}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold ${theme.buttonOutline}`}
                 >
-                  <MessageSquare className="h-4 w-4" />
+                  <MessageSquare className="h-3.5 w-3.5" />
                   <span>DM</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleShare}
                   title="Share Profile"
-                  className={`inline-flex h-10 w-10 items-center justify-center rounded-full border ${theme.buttonOutline}`}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full border ${theme.buttonOutline}`}
                 >
-                  {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Share2 className="h-4 w-4" />}
+                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
                 </button>
               </div>
             </div>
 
-            {/* Stats Pills */}
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className={`rounded-2xl border px-4 py-3 ${theme.buttonOutline}`}>
-                <div className="flex items-center gap-2 text-xs opacity-75">
-                  <Users className="h-4 w-4" />
-                  <span>Followers</span>
-                </div>
-                <p className="mt-1 text-lg font-extrabold">{followerCount}</p>
+            {/* Extra-compact Stats Strip */}
+            <div className="mt-3.5 grid grid-cols-4 gap-2">
+              <div className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs ${theme.buttonOutline}`}>
+                <Users className="h-3.5 w-3.5 opacity-75" />
+                <span className="font-extrabold">{followerCount}</span>
+                <span className="hidden text-[11px] opacity-70 sm:inline">Followers</span>
               </div>
-              <div className={`rounded-2xl border px-4 py-3 ${theme.buttonOutline}`}>
-                <div className="flex items-center gap-2 text-xs opacity-75">
-                  <Play className="h-4 w-4" />
-                  <span>Plays</span>
-                </div>
-                <p className="mt-1 text-lg font-extrabold">{totalPlays}</p>
+              <div className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs ${theme.buttonOutline}`}>
+                <Play className="h-3.5 w-3.5 opacity-75" />
+                <span className="font-extrabold">{totalPlays}</span>
+                <span className="hidden text-[11px] opacity-70 sm:inline">Plays</span>
               </div>
-              <div className={`rounded-2xl border px-4 py-3 ${theme.buttonOutline}`}>
-                <div className="flex items-center gap-2 text-xs opacity-75">
-                  <ListMusic className="h-4 w-4" />
-                  <span>Uploads</span>
-                </div>
-                <p className="mt-1 text-lg font-extrabold">{items.length}</p>
+              <div className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs ${theme.buttonOutline}`}>
+                <ListMusic className="h-3.5 w-3.5 opacity-75" />
+                <span className="font-extrabold">{items.length}</span>
+                <span className="hidden text-[11px] opacity-70 sm:inline">Uploads</span>
               </div>
-              <div className={`rounded-2xl border px-4 py-3 ${theme.buttonOutline}`}>
-                <div className="flex items-center gap-2 text-xs opacity-75">
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>Status</span>
-                </div>
-                <p className={`mt-1 text-lg font-extrabold ${theme.accentText}`}>Verified</p>
+              <div className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs ${theme.buttonOutline}`}>
+                <ShieldCheck className={`h-3.5 w-3.5 ${theme.accentText}`} />
+                <span className={`font-extrabold ${theme.accentText}`}>Verified</span>
               </div>
             </div>
           </section>
 
-          {/* Split Content: Recognition Rail + Playlist Feed */}
-          <div className="grid gap-6 lg:grid-cols-3">
-            <aside className={`h-fit rounded-3xl border p-5 ${theme.cardBg} ${theme.cardBorder}`}>
-              <p className={`text-[11px] font-bold uppercase tracking-wider ${theme.subtleText}`}>
+          {/* Split Content */}
+          <div className="grid gap-4 lg:grid-cols-4">
+            <aside className={`h-fit rounded-2xl border p-4 ${theme.cardBg} ${theme.cardBorder}`}>
+              <p className={`text-[10px] font-bold uppercase tracking-wider ${theme.subtleText}`}>
                 Recognition
               </p>
-              <div className="mt-3.5 space-y-2.5 text-xs font-semibold sm:text-sm">
-                <div className={`flex items-center gap-3 rounded-2xl border p-3 ${theme.buttonOutline}`}>
-                  <span className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-black ${theme.accentBg}`}>
+              <div className="mt-2.5 space-y-2 text-xs font-semibold">
+                <div className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 ${theme.buttonOutline}`}>
+                  <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[9px] font-black ${theme.accentBg}`}>
                     {totalPlays}
                   </span>
                   <span>{totalPlays}+ Plays Milestone</span>
                 </div>
                 <Link
                   href="/?collection=Trending"
-                  className={`flex items-center justify-between rounded-2xl border p-3 transition ${theme.buttonOutline}`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 transition ${theme.buttonOutline}`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Flame className="h-4 w-4 text-orange-400" />
+                  <span className="flex items-center gap-2">
+                    <Flame className="h-3.5 w-3.5 text-orange-400" />
                     <span>Trending Now</span>
                   </span>
-                  <ArrowUpRight className="h-4 w-4 opacity-70" />
+                  <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
                 </Link>
                 <Link
                   href="/?collection=Top%20Picks"
-                  className={`flex items-center justify-between rounded-2xl border p-3 transition ${theme.buttonOutline}`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 transition ${theme.buttonOutline}`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <ListMusic className={`h-4 w-4 ${theme.accentText}`} />
+                  <span className="flex items-center gap-2">
+                    <ListMusic className={`h-3.5 w-3.5 ${theme.accentText}`} />
                     <span>Featured Playlist</span>
                   </span>
-                  <ArrowUpRight className="h-4 w-4 opacity-70" />
+                  <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
                 </Link>
               </div>
             </aside>
 
-            <section className={`rounded-3xl border p-5 lg:col-span-2 ${theme.cardBg} ${theme.cardBorder}`}>
-              <div className="mb-4 flex items-center justify-between">
+            <section className={`rounded-2xl border p-4 lg:col-span-3 ${theme.cardBg} ${theme.cardBorder}`}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-extrabold">Artist Playlist</h2>
-                  <p className={`text-xs ${theme.subtleText}`}>Beats, lyrics, compositions &amp; visuals</p>
+                  <h2 className="text-base font-extrabold">Artist Playlist</h2>
+                  <p className={`text-[11px] ${theme.subtleText}`}>
+                    Showing {visibleItems.length} of {filteredItems.length} items
+                  </p>
                 </div>
-                {items.length > 7 && (
+                {filteredItems.length > 18 && (
                   <button
                     type="button"
                     onClick={() => setShowAll((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-xs font-bold ${theme.buttonOutline}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold ${theme.buttonOutline}`}
                   >
                     <span>{showAll ? "Show Less" : "View All"}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    <ArrowUpRight className="h-3 w-3" />
                   </button>
                 )}
+              </div>
+
+              {/* Category Filters */}
+              <div className="mb-3.5 flex flex-wrap gap-1.5">
+                {availableFilters.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(cat);
+                      setShowAll(false);
+                    }}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      selectedCategory === cat ? theme.accentBg : `border ${theme.buttonOutline}`
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
 
               {loading ? (
                 <p className={`py-8 text-center text-xs ${theme.subtleText}`}>Loading catalog...</p>
               ) : visibleItems.length === 0 ? (
-                <p className={`py-8 text-center text-xs ${theme.subtleText}`}>No uploads found for this artist.</p>
+                <p className={`py-8 text-center text-xs ${theme.subtleText}`}>No items in this filter.</p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {visibleItems.map((item, idx) => {
                     const isThisPlaying = currentTrack?.id === item.id && isPlaying;
                     const isFree = Boolean(item.is_royalty_free || Number(item.price) === 0);
@@ -587,31 +649,31 @@ export default function ArtistProfilePage() {
                     return (
                       <div
                         key={item.id}
-                        className={`flex items-center justify-between gap-3 rounded-2xl border border-current/10 px-3 py-2.5 transition ${theme.rowHover} ${
+                        className={`flex items-center justify-between gap-2.5 rounded-xl border border-current/10 px-2.5 py-1.5 transition ${theme.rowHover} ${
                           isThisPlaying ? "ring-1 ring-current/40" : ""
                         }`}
                       >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className={`w-5 text-center text-xs font-bold ${theme.subtleText}`}>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className={`w-4 text-center text-[11px] font-bold ${theme.subtleText}`}>
                             {idx + 1}
                           </span>
                           <button
                             type="button"
                             onClick={() => playTrack(item)}
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${theme.buttonOutline}`}
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${theme.buttonOutline}`}
                           >
                             {isText ? (
-                              <BookOpen className="h-4 w-4" />
+                              <BookOpen className="h-3.5 w-3.5" />
                             ) : item.category === "Cover Art" ? (
-                              <Eye className="h-4 w-4" />
+                              <Eye className="h-3.5 w-3.5" />
                             ) : isThisPlaying ? (
-                              <Pause className={`h-4 w-4 ${theme.accentText}`} />
+                              <Pause className={`h-3.5 w-3.5 ${theme.accentText}`} />
                             ) : (
-                              <Play className="h-4 w-4 fill-current pl-0.5" />
+                              <Play className="h-3.5 w-3.5 fill-current pl-0.5" />
                             )}
                           </button>
 
-                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-black/30">
+                          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-black/30">
                             {item.thumbnail_url || item.file_url ? (
                               <img
                                 src={item.thumbnail_url || item.file_url || ""}
@@ -620,14 +682,14 @@ export default function ArtistProfilePage() {
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center">
-                                <Music className={`h-4 w-4 ${theme.accentText}`} />
+                                <Music className={`h-3.5 w-3.5 ${theme.accentText}`} />
                               </div>
                             )}
                           </div>
 
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-bold">{item.title}</p>
-                            <p className={`flex items-center gap-1 truncate text-[11px] ${theme.subtleText}`}>
+                            <p className="truncate text-xs font-bold sm:text-sm">{item.title}</p>
+                            <p className={`flex items-center gap-1 truncate text-[10px] ${theme.subtleText}`}>
                               <span>{artistName}</span>
                               <BadgeCheck className={`h-3 w-3 ${theme.accentText}`} />
                               {item.bpm && <span>• {item.bpm} BPM</span>}
@@ -641,7 +703,7 @@ export default function ArtistProfilePage() {
                             <button
                               type="button"
                               onClick={() => handleDownload(item)}
-                              className={`rounded-full px-3 py-1.5 text-xs font-bold ${theme.accentBg}`}
+                              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${theme.accentBg}`}
                             >
                               Free
                             </button>
@@ -663,7 +725,7 @@ export default function ArtistProfilePage() {
                                 }
                                 return true;
                               }}
-                              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${theme.accentBg} ${theme.accentHover}`}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${theme.accentBg} ${theme.accentHover}`}
                             >
                               <ShoppingCart className="h-3 w-3" />
                               <span>₹{item.price}</span>
@@ -674,9 +736,9 @@ export default function ArtistProfilePage() {
                             <button
                               type="button"
                               onClick={() => setOpenMenuId(isMenuOpen ? null : item.id)}
-                              className="rounded-full p-1.5 hover:bg-black/15"
+                              className="rounded-full p-1 hover:bg-black/15"
                             >
-                              <MoreVertical className="h-4 w-4" />
+                              <MoreVertical className="h-3.5 w-3.5" />
                             </button>
                             {isMenuOpen && (
                               <div className={`absolute bottom-full right-0 z-40 mb-1 w-32 rounded-xl border p-1 shadow-xl ${theme.dropdownBg}`}>
@@ -712,13 +774,13 @@ export default function ArtistProfilePage() {
                 </div>
               )}
 
-              {items.length > 7 && (
+              {filteredItems.length > 18 && (
                 <button
                   type="button"
                   onClick={() => setShowAll((prev) => !prev)}
-                  className={`mt-4 w-full rounded-full border py-2.5 text-xs font-bold ${theme.buttonOutline}`}
+                  className={`mt-3.5 w-full rounded-full border py-2 text-xs font-bold ${theme.buttonOutline}`}
                 >
-                  {showAll ? "Show Less" : "View All"}
+                  {showAll ? "Show Less" : `View All (${filteredItems.length})`}
                 </button>
               )}
             </section>
@@ -741,9 +803,9 @@ export default function ArtistProfilePage() {
             }}
             className="block h-1 w-full cursor-pointer accent-sky-500"
           />
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-black/35">
+              <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-black/35">
                 {currentTrack.thumbnail_url ? (
                   <img src={currentTrack.thumbnail_url} alt={currentTrack.title} className="h-full w-full object-cover" />
                 ) : (
@@ -764,7 +826,7 @@ export default function ArtistProfilePage() {
               <button onClick={playPrev}><SkipBack className="h-4 w-4" /></button>
               <button
                 onClick={() => playTrack(currentTrack)}
-                className={`flex h-9 w-9 items-center justify-center rounded-full ${theme.accentBg}`}
+                className={`flex h-8 w-8 items-center justify-center rounded-full ${theme.accentBg}`}
               >
                 {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current pl-0.5" />}
               </button>
@@ -774,7 +836,7 @@ export default function ArtistProfilePage() {
               </span>
             </div>
 
-            <span className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${theme.accentBg}`}>
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${theme.accentBg}`}>
               ₹{currentTrack.price}
             </span>
           </div>

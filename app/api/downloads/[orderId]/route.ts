@@ -257,9 +257,6 @@ export async function GET(
       });
     } catch (err) {
       console.error("R2 stream download error:", { bucket, r2Key, err });
-      if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
-        return NextResponse.json({ url: fileUrl, fallback: true });
-      }
       return NextResponse.json(
         { error: "Failed to stream file from storage" },
         { status: 502 }
@@ -283,7 +280,10 @@ export async function GET(
         return NextResponse.json({ error: "Unable to create download URL" }, { status: 500 });
       }
 
-      return NextResponse.json({ url: data.signedUrl, expiresIn: 300 });
+      return NextResponse.json(
+        { url: data.signedUrl, expiresIn: 300 },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
   } catch {
     // The file URL is not a valid URL.

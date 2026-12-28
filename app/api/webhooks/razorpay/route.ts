@@ -1,5 +1,5 @@
+import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseAdmin = createClient(
@@ -7,36 +7,56 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-export async function POST(request: Request) {
-  const rawBody = await request.text();
-  const signature = request.headers.get("x-razorpay-signature") ?? "";
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
+export async function POST(req: NextRequest) {
+  try {
+    const rawBody = await req.text();
+    const signature = req.headers.get("x-razorpay-signature") ?? "";
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
 
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(rawBody)
-    .digest("hex");
+    const expected = crypto
+      .createHmac("sha256", secret)
+      .update(rawBody)
+      .digest("hex");
 
-  if (!signature || expected !== signature) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
-  }
+    if (
+      !secret ||
+      !signature ||
+      !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+    ) {
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
 
-  const event = JSON.parse(rawBody);
-  const eventType = event?.event;
+    const event = JSON.parse(rawBody);
 
-  if (eventType === "refund.processed") {
-    const paymentId = event?.payload?.refund?.entity?.payment_id;
-    if (paymentId) {
+    if (event?.event === "refund.processed") {
+      const paymentId = event?.payload?.refund?.entity?.payment_id;
+
+      if (!paymentId) {
+        return NextResponse.json({ ok: true });
+      }
+
+      const { data: existing } = await supabaseAdmin
+        .from("orders")
+        .select("status")
+        .eq("razorpay_payment_id", paymentId)
+        .maybeSingle();
+
+      if (existing?.status === "refunded") {
+        return NextResponse.json({ ok: true });
+      }
+
       const { error } = await supabaseAdmin
         .from("orders")
         .update({ status: "refunded" })
         .eq("razorpay_payment_id", paymentId);
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: "Update failed" }, { status: 500 });
       }
     }
-  }
 
-  return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Webhook error" }, { status: 500 });
+  }
 }

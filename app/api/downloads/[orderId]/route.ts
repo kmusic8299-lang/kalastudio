@@ -152,6 +152,13 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  if (order.status === "refunded") {
+    return NextResponse.json(
+      { error: "This order has been refunded and cannot be downloaded." },
+      { status: 403 }
+    );
+  }
+
   if (order.status !== "paid") {
     return NextResponse.json({ error: "Order is not paid" }, { status: 403 });
   }

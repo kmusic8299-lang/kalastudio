@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
   const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://kalastudio-6hp8.vercel.app";
+    process.env.NEXT_PUBLIC_SITE_URL || "https://kstudio-6hp8.vercel.app";
 
   return {
     rules: [

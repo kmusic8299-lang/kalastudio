@@ -18,6 +18,7 @@ import {
   Music,
   Pause,
   Play,
+  Send,
   Share2,
   ShieldCheck,
   ShoppingCart,
@@ -60,6 +61,15 @@ type ProfileRow = {
   updated_at?: string | null;
 };
 
+type DmMessage = {
+  id: string;
+  sender_id?: string | null;
+  sender_email?: string | null;
+  recipient_handle: string;
+  body: string;
+  created_at: string;
+};
+
 type ThemeKey = "beat22" | "gold" | "purple" | "white";
 
 const FILTER_CATEGORIES = [
@@ -90,6 +100,7 @@ const THEMES: Record<
     buttonOutline: string;
     dropdownBg: string;
     playerBg: string;
+    inputBg: string;
   }
 > = {
   beat22: {
@@ -106,6 +117,7 @@ const THEMES: Record<
     buttonOutline: "border-sky-400/20 bg-sky-500/5 text-slate-100 hover:border-sky-400/50",
     dropdownBg: "bg-[#0d1b42] border-blue-800/70 text-slate-100",
     playerBg: "bg-[#07112e]/95 border-sky-500/30",
+    inputBg: "bg-black/35 border-white/15 text-white placeholder:text-slate-400",
   },
   gold: {
     bg: "bg-zinc-950 text-zinc-100",
@@ -121,6 +133,7 @@ const THEMES: Record<
     buttonOutline: "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-amber-400/50",
     dropdownBg: "bg-zinc-900 border-zinc-700 text-zinc-100",
     playerBg: "bg-zinc-950/95 border-amber-400/30",
+    inputBg: "bg-black/35 border-zinc-700 text-zinc-100 placeholder:text-zinc-500",
   },
   purple: {
     bg: "bg-[#0d0618] text-purple-50",
@@ -136,6 +149,7 @@ const THEMES: Record<
     buttonOutline: "border-purple-700/50 bg-purple-950/40 text-purple-100 hover:border-purple-400/60",
     dropdownBg: "bg-[#20113a] border-purple-700/70 text-purple-50",
     playerBg: "bg-[#140a24]/95 border-purple-500/30",
+    inputBg: "bg-black/35 border-purple-700/60 text-purple-50 placeholder:text-purple-300/50",
   },
   white: {
     bg: "bg-slate-50 text-slate-900",
@@ -151,6 +165,7 @@ const THEMES: Record<
     buttonOutline: "border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-400",
     dropdownBg: "bg-white border-slate-300 text-slate-900 shadow-xl",
     playerBg: "bg-white/95 border-slate-200 shadow-lg",
+    inputBg: "bg-slate-100 border-slate-300 text-slate-900 placeholder:text-slate-500",
   },
 };
 
@@ -206,6 +221,14 @@ export default function ArtistProfilePage() {
   const [readItem, setReadItem] = useState<Creation | null>(null);
   const [viewImageItem, setViewImageItem] = useState<Creation | null>(null);
 
+  // DM Chat Box state
+  const [dmOpen, setDmOpen] = useState(false);
+  const [dmMessages, setDmMessages] = useState<DmMessage[]>([]);
+  const [dmInput, setDmInput] = useState("");
+  const [dmSending, setDmSending] = useState(false);
+  const [dmError, setDmError] = useState<string | null>(null);
+  const dmBottomRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem("kstudio_theme") as ThemeKey | null;
@@ -222,6 +245,19 @@ export default function ArtistProfilePage() {
       // ignore storage errors
     }
   }, [slug]);
+
+  // ESC to close modals
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setViewImageItem(null);
+        setReadItem(null);
+        setDmOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const loadData = async () => {
@@ -265,6 +301,7 @@ export default function ArtistProfilePage() {
   const artistName =
     profile?.display_name || (items[0] ? getArtistDisplayName(items[0]) : slug || "Artist");
   const artistEmail = profile?.email || items[0]?.user_email || null;
+  const recipientHandle = (artistEmail || slug || artistName).toLowerCase();
 
   const artistRoles = useMemo(() => {
     const roles: string[] = [];
@@ -321,6 +358,123 @@ export default function ArtistProfilePage() {
       ),
     [items]
   );
+
+  const loadMessages = async () => {
+    setDmError(null);
+    let localThread: DmMessage[] = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem("kstudio_dms") || "[]");
+      if (Array.isArray(saved)) {
+        localThread = saved
+          .filter(
+            (m: any) =>
+              (m.recipient || "").toLowerCase() === recipientHandle ||
+              (m.recipient_handle || "").toLowerCase() === recipientHandle
+          )
+          .map((m: any, i: number) => ({
+            id: m.id || `local-${i}`,
+            sender_email: m.sender || m.sender_email || "me",
+            recipient_handle: recipientHandle,
+            body: m.body || "",
+            created_at: m.createdAt || m.created_at || new Date().toISOString(),
+          }));
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("id, sender_id, sender_email, recipient_handle, body, created_at")
+        .order("created_at", { ascending: true })
+        .limit(100);
+
+      if (!error && data) {
+        const relevant = (data as DmMessage[]).filter((m) => {
+          const rec = (m.recipient_handle || "").toLowerCase();
+          const snd = (m.sender_email || "").toLowerCase();
+          return (
+            rec === recipientHandle ||
+            (userEmail && snd === userEmail.toLowerCase() && rec === recipientHandle)
+          );
+        });
+        if (relevant.length > 0) {
+          setDmMessages(relevant);
+          return;
+        }
+      }
+    } catch {
+      // fallback to local
+    }
+
+    setDmMessages(localThread);
+  };
+
+  const openDmChat = async () => {
+    if (!userEmail && !userId) {
+      router.push("/login?mode=login");
+      return;
+    }
+    setDmOpen(true);
+    await loadMessages();
+  };
+
+  useEffect(() => {
+    if (dmOpen) {
+      setTimeout(() => dmBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    }
+  }, [dmOpen, dmMessages.length]);
+
+  const sendDm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = dmInput.trim();
+    if (!text) return;
+    setDmSending(true);
+    setDmError(null);
+
+    const optimistic: DmMessage = {
+      id: `${Date.now()}`,
+      sender_id: userId,
+      sender_email: userEmail || "me",
+      recipient_handle: recipientHandle,
+      body: text,
+      created_at: new Date().toISOString(),
+    };
+
+    setDmMessages((prev) => [...prev, optimistic]);
+    setDmInput("");
+
+    try {
+      const existing = JSON.parse(localStorage.getItem("kstudio_dms") || "[]");
+      existing.push({
+        id: optimistic.id,
+        sender: optimistic.sender_email,
+        recipient: recipientHandle,
+        body: text,
+        createdAt: optimistic.created_at,
+      });
+      localStorage.setItem("kstudio_dms", JSON.stringify(existing));
+    } catch {
+      // ignore storage errors
+    }
+
+    try {
+      const { error } = await supabase.from("messages").insert({
+        sender_id: userId,
+        sender_email: userEmail,
+        recipient_handle: recipientHandle,
+        body: text,
+      });
+      if (error) {
+        setDmError("Saved locally; DB sync pending.");
+      }
+    } catch {
+      setDmError("Saved locally; DB sync pending.");
+    }
+
+    setDmSending(false);
+  };
 
   const toggleFollow = () => {
     if (!userEmail && !userId) {
@@ -404,28 +558,6 @@ export default function ArtistProfilePage() {
     await navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleQuickDm = () => {
-    if (!userEmail && !userId) {
-      router.push("/login?mode=login");
-      return;
-    }
-    const target = artistEmail || artistName;
-    try {
-      const existing = JSON.parse(localStorage.getItem("kstudio_dms") || "[]");
-      existing.push({
-        id: `${Date.now()}`,
-        sender: userEmail || "me",
-        recipient: target.toLowerCase(),
-        body: `Hey ${artistName}, came from your K Studio profile!`,
-        createdAt: new Date().toISOString(),
-      });
-      localStorage.setItem("kstudio_dms", JSON.stringify(existing));
-    } catch {
-      // ignore storage errors
-    }
-    router.push(`/?search=${encodeURIComponent(artistName)}`);
   };
 
   const handleDownload = (item: Creation) => {
@@ -518,7 +650,7 @@ export default function ArtistProfilePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleQuickDm}
+                  onClick={openDmChat}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold ${theme.buttonOutline}`}
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
@@ -756,8 +888,8 @@ export default function ArtistProfilePage() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    handleQuickDm();
                                     setOpenMenuId(null);
+                                    openDmChat();
                                   }}
                                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] hover:bg-black/20"
                                 >
@@ -843,23 +975,139 @@ export default function ArtistProfilePage() {
         </div>
       )}
 
-      {readItem && (
-        <div className={`fixed inset-0 z-50 flex flex-col ${theme.bg}`}>
-          <div className={`flex items-center justify-between border-b px-6 py-4 ${theme.navBg}`}>
-            <h2 className="text-lg font-extrabold">{readItem.title}</h2>
-            <button onClick={() => setReadItem(null)} className={`rounded-full border px-4 py-2 text-xs font-bold ${theme.buttonOutline}`}>
-              <X className="mr-1 inline h-4 w-4" />Close
-            </button>
-          </div>
-          <div className="mx-auto max-w-3xl whitespace-pre-wrap p-6 text-base leading-relaxed">
-            {readItem.lyrics_text || "No text available."}
+      {/* DM Chat Box Modal */}
+      {dmOpen && (
+        <div
+          onClick={() => setDmOpen(false)}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`flex h-[75vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-2xl ${theme.cardBg} ${theme.cardBorder}`}
+          >
+            <div className={`flex items-center justify-between border-b px-4 py-3 ${theme.navBg}`}>
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-extrabold">DM {artistName}</h3>
+                <p className={`truncate text-[11px] ${theme.subtleText}`}>Direct message • K Studio</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDmOpen(false)}
+                className={`rounded-full border p-1.5 ${theme.buttonOutline}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
+              {dmMessages.length === 0 ? (
+                <p className={`py-8 text-center text-xs ${theme.subtleText}`}>
+                  Start a conversation with {artistName}.
+                </p>
+              ) : (
+                dmMessages.map((m) => {
+                  const mine =
+                    (userEmail && m.sender_email?.toLowerCase() === userEmail.toLowerCase()) ||
+                    m.sender_email === "me" ||
+                    (userId && m.sender_id === userId);
+                  return (
+                    <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs ${
+                          mine ? theme.accentBg : `border ${theme.buttonOutline}`
+                        }`}
+                      >
+                        <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={dmBottomRef} />
+            </div>
+
+            {dmError && (
+              <p className="px-4 pb-1 text-[11px] text-amber-400">{dmError}</p>
+            )}
+
+            <form onSubmit={sendDm} className="flex items-center gap-2 border-t border-current/10 p-3">
+              <input
+                type="text"
+                value={dmInput}
+                onChange={(e) => setDmInput(e.target.value)}
+                placeholder={`Message ${artistName}...`}
+                className={`flex-1 rounded-full border px-4 py-2 text-xs outline-none ${theme.inputBg}`}
+              />
+              <button
+                type="submit"
+                disabled={dmSending || !dmInput.trim()}
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50 ${theme.accentBg}`}
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
           </div>
         </div>
       )}
 
+      {/* Lyrics / Poetry Scrollable Reader */}
+      {readItem && (
+        <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden ${theme.bg}`}>
+          <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-6 sm:py-4 ${theme.navBg}`}>
+            <div className="min-w-0 pr-3">
+              <h2 className="truncate text-base font-extrabold sm:text-lg">{readItem.title}</h2>
+              <p className={`text-xs ${theme.subtleText}`}>{artistName} • {readItem.category}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReadItem(null)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-xs font-bold ${theme.buttonOutline}`}
+            >
+              <X className="h-4 w-4" />
+              <span>Close</span>
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+            <div className="mx-auto max-w-3xl whitespace-pre-wrap pb-16 text-base leading-relaxed">
+              {readItem.lyrics_text || "No text available."}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cover Art Viewer with Back / Close Button */}
       {viewImageItem && (
-        <div onClick={() => setViewImageItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-6">
-          {viewImageItem.file_url && <img src={viewImageItem.file_url} alt={viewImageItem.title} className="max-h-[85vh] rounded-xl object-contain" />}
+        <div
+          onClick={() => setViewImageItem(null)}
+          className="fixed inset-0 z-50 flex flex-col bg-black/95"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex shrink-0 items-center justify-between border-b border-white/15 bg-black/80 px-4 py-3 text-white"
+          >
+            <div className="min-w-0 pr-3">
+              <p className="truncate text-sm font-bold">{viewImageItem.title}</p>
+              <p className="text-[11px] text-slate-400">{artistName} • Cover Art</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewImageItem(null)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
+            {viewImageItem.file_url && (
+              <img
+                src={viewImageItem.file_url}
+                alt={viewImageItem.title}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl"
+              />
+            )}
+          </div>
         </div>
       )}
     </main>

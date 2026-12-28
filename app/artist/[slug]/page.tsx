@@ -84,6 +84,12 @@ const FILTER_CATEGORIES = [
   "Royalty-Free",
 ];
 
+const QUICK_STARTERS = [
+  "Love your sound — open to a collab?",
+  "Can we discuss exclusive rights on a beat?",
+  "Need a custom cover/visual direction.",
+];
+
 const THEMES: Record<
   ThemeKey,
   {
@@ -190,6 +196,12 @@ function formatTime(sec: number) {
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
+function formatMsgTime(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export default function ArtistProfilePage() {
   const params = useParams<{ slug: string }>();
   const router = useRouter();
@@ -221,7 +233,7 @@ export default function ArtistProfilePage() {
   const [readItem, setReadItem] = useState<Creation | null>(null);
   const [viewImageItem, setViewImageItem] = useState<Creation | null>(null);
 
-  // DM Chat Box state
+  // Left-side full-height DM drawer state
   const [dmOpen, setDmOpen] = useState(false);
   const [dmMessages, setDmMessages] = useState<DmMessage[]>([]);
   const [dmInput, setDmInput] = useState("");
@@ -246,7 +258,15 @@ export default function ArtistProfilePage() {
     }
   }, [slug]);
 
-  // ESC to close modals
+  useEffect(() => {
+    if (!readItem && !viewImageItem && !dmOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [readItem, viewImageItem, dmOpen]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -426,10 +446,8 @@ export default function ArtistProfilePage() {
     }
   }, [dmOpen, dmMessages.length]);
 
-  const sendDm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = dmInput.trim();
-    if (!text) return;
+  const dispatchDmText = async (text: string) => {
+    if (!text.trim()) return;
     setDmSending(true);
     setDmError(null);
 
@@ -438,7 +456,7 @@ export default function ArtistProfilePage() {
       sender_id: userId,
       sender_email: userEmail || "me",
       recipient_handle: recipientHandle,
-      body: text,
+      body: text.trim(),
       created_at: new Date().toISOString(),
     };
 
@@ -451,7 +469,7 @@ export default function ArtistProfilePage() {
         id: optimistic.id,
         sender: optimistic.sender_email,
         recipient: recipientHandle,
-        body: text,
+        body: optimistic.body,
         createdAt: optimistic.created_at,
       });
       localStorage.setItem("kstudio_dms", JSON.stringify(existing));
@@ -464,7 +482,7 @@ export default function ArtistProfilePage() {
         sender_id: userId,
         sender_email: userEmail,
         recipient_handle: recipientHandle,
-        body: text,
+        body: optimistic.body,
       });
       if (error) {
         setDmError("Saved locally; DB sync pending.");
@@ -474,6 +492,11 @@ export default function ArtistProfilePage() {
     }
 
     setDmSending(false);
+  };
+
+  const sendDm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchDmText(dmInput);
   };
 
   const toggleFollow = () => {
@@ -975,35 +998,67 @@ export default function ArtistProfilePage() {
         </div>
       )}
 
-      {/* DM Chat Box Modal */}
+      {/* Left-Side Full-Height DM Drawer */}
       {dmOpen && (
         <div
           onClick={() => setDmOpen(false)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-50 flex justify-start bg-black/65 backdrop-blur-xs"
         >
-          <div
+          <aside
             onClick={(e) => e.stopPropagation()}
-            className={`flex h-[75vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-2xl ${theme.cardBg} ${theme.cardBorder}`}
+            className={`flex h-full w-full max-w-md flex-col border-r shadow-2xl ${theme.cardBg} ${theme.cardBorder}`}
           >
-            <div className={`flex items-center justify-between border-b px-4 py-3 ${theme.navBg}`}>
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-extrabold">DM {artistName}</h3>
-                <p className={`truncate text-[11px] ${theme.subtleText}`}>Direct message • K Studio</p>
+            <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3.5 ${theme.navBg}`}>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-current/20 bg-black/35">
+                  {profile?.avatar_url ? (
+                    <img src={profile.avatar_url} alt={artistName} className="h-full w-full object-cover" />
+                  ) : (
+                    <User className={`h-5 w-5 ${theme.accentText}`} />
+                  )}
+                  <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#07112e]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <h3 className="truncate text-sm font-extrabold">{artistName}</h3>
+                    <BadgeCheck className={`h-3.5 w-3.5 shrink-0 ${theme.accentText}`} />
+                  </div>
+                  <p className={`truncate text-[11px] ${theme.subtleText}`}>
+                    {artistRoles.slice(0, 2).join(" • ")} • Studio DM
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDmOpen(false)}
-                className={`rounded-full border p-1.5 ${theme.buttonOutline}`}
+                className={`rounded-full border p-2 ${theme.buttonOutline}`}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {dmMessages.length === 0 ? (
-                <p className={`py-8 text-center text-xs ${theme.subtleText}`}>
-                  Start a conversation with {artistName}.
-                </p>
+                <div className="space-y-3 py-6">
+                  <div className={`rounded-2xl border p-4 text-center ${theme.buttonOutline}`}>
+                    <p className="text-xs font-bold">Start a session thread with {artistName}</p>
+                    <p className={`mt-1 text-[11px] ${theme.subtleText}`}>
+                      Share links, BPM notes, or collab ideas directly.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_STARTERS.map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => dispatchDmText(starter)}
+                        className={`rounded-full border px-3 py-1.5 text-left text-[11px] font-semibold transition ${theme.buttonOutline}`}
+                      >
+                        {starter}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : (
                 dmMessages.map((m) => {
                   const mine =
@@ -1011,14 +1066,17 @@ export default function ArtistProfilePage() {
                     m.sender_email === "me" ||
                     (userId && m.sender_id === userId);
                   return (
-                    <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                    <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                       <div
-                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs ${
-                          mine ? theme.accentBg : `border ${theme.buttonOutline}`
+                        className={`max-w-[84%] rounded-2xl px-3.5 py-2 text-xs shadow-sm ${
+                          mine ? `${theme.accentBg} rounded-br-sm` : `border rounded-bl-sm ${theme.buttonOutline}`
                         }`}
                       >
                         <p className="whitespace-pre-wrap break-words">{m.body}</p>
                       </div>
+                      <span className={`mt-1 px-1 text-[10px] ${theme.subtleText}`}>
+                        {formatMsgTime(m.created_at)}
+                      </span>
                     </div>
                   );
                 })
@@ -1030,27 +1088,41 @@ export default function ArtistProfilePage() {
               <p className="px-4 pb-1 text-[11px] text-amber-400">{dmError}</p>
             )}
 
-            <form onSubmit={sendDm} className="flex items-center gap-2 border-t border-current/10 p-3">
-              <input
-                type="text"
-                value={dmInput}
-                onChange={(e) => setDmInput(e.target.value)}
-                placeholder={`Message ${artistName}...`}
-                className={`flex-1 rounded-full border px-4 py-2 text-xs outline-none ${theme.inputBg}`}
-              />
-              <button
-                type="submit"
-                disabled={dmSending || !dmInput.trim()}
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50 ${theme.accentBg}`}
-              >
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
+            <div className="shrink-0 border-t border-current/10 p-3">
+              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">
+                {QUICK_STARTERS.map((starter) => (
+                  <button
+                    key={starter}
+                    type="button"
+                    onClick={() => setDmInput(starter)}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${theme.buttonOutline}`}
+                  >
+                    {starter.split("—")[0].trim()}
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={sendDm} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={dmInput}
+                  onChange={(e) => setDmInput(e.target.value)}
+                  placeholder={`Message ${artistName}...`}
+                  className={`flex-1 rounded-full border px-4 py-2.5 text-xs outline-none ${theme.inputBg}`}
+                />
+                <button
+                  type="submit"
+                  disabled={dmSending || !dmInput.trim()}
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${theme.accentBg}`}
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          </aside>
         </div>
       )}
 
-      {/* Lyrics / Poetry Scrollable Reader */}
+      {/* Lyrics / Poetry Single-Scrollbar Reader */}
       {readItem && (
         <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden ${theme.bg}`}>
           <div className={`flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-6 sm:py-4 ${theme.navBg}`}>

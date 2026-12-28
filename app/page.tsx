@@ -20,11 +20,7 @@ import {
   Pause,
   SkipBack,
   SkipForward,
-  Shuffle,
   Repeat,
-  ListOrdered,
-  Volume2,
-  VolumeX,
   BookOpen,
   Download,
   Share2,
@@ -35,9 +31,6 @@ import {
   X,
   Check,
   CheckCircle2,
-  Disc3,
-  Radio,
-  Mic,
   ShoppingCart,
   Send,
   Pencil,
@@ -45,26 +38,21 @@ import {
   ChevronDown,
   Trash2,
   HelpCircle,
-  CreditCard,
-  QrCode,
-  Building2,
-  Smartphone,
   MoreVertical,
   Bell,
   User,
-  Settings,
   Shield,
-  FileText,
   ArrowLeft,
   LayoutGrid,
   List,
-  Bookmark,
   MessageSquare,
   Crown,
   Award,
   Bug,
   Ban,
   Flag,
+  Package,
+  KeyRound,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -86,6 +74,16 @@ type Creation = {
   artist_name?: string | null;
   is_royalty_free?: boolean | null;
   funding_grant?: string | null;
+};
+
+type OrderRow = {
+  id: number;
+  creation_id: number | null;
+  buyer_email: string | null;
+  amount: number;
+  type: string;
+  status: string;
+  created_at: string;
 };
 
 type LicenseTier = {
@@ -441,7 +439,7 @@ export default function Home() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
 
-  // Batch 3: OAuth profile sync & Manage Account
+  // OAuth profile sync & Manage Account
   const [profile, setProfile] = useState<ProfileMeta>({
     displayName: "",
     avatarUrl: null,
@@ -453,11 +451,21 @@ export default function Home() {
   const [editBio, setEditBio] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Batch 3: Subscription plans
+  // Password change inside Manage Account
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordStatus, setPasswordStatus] = useState<string | null>(null);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  // Orders history
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
+  // Subscription plans
   const [showPlansModal, setShowPlansModal] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string>("free");
 
-  // Batch 4: Secured DMs
+  // Secured DMs
   const [showDmDrawer, setShowDmDrawer] = useState(false);
   const [dmRecipient, setDmRecipient] = useState("");
   const [dmDraft, setDmDraft] = useState("");
@@ -466,7 +474,7 @@ export default function Home() {
   const [dmTimestamps, setDmTimestamps] = useState<number[]>([]);
   const [dmNotice, setDmNotice] = useState<string | null>(null);
 
-  // Batch 5: Bug reports & upgrade perks
+  // Bug reports & upgrade perks
   const [showPerksModal, setShowPerksModal] = useState(false);
   const [perkCredits, setPerkCredits] = useState(0);
   const [reportType, setReportType] = useState<"bug" | "upgrade">("bug");
@@ -490,9 +498,11 @@ export default function Home() {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | "privacy" | null>(null);
+  const [accountModalTab, setAccountModalTab] = useState<"account" | "orders" | "privacy" | null>(null);
 
-  const [notifications] = useState<{ id: string; text: string; read: boolean }[]>([]);
+  const [notifications, setNotifications] = useState<{ id: string; text: string; read: boolean }[]>([
+    { id: "n-1", text: "Welcome to K Studio — explore Royalty-Free & Top 10 charts.", read: false },
+  ]);
   const unreadNotifCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const [cartItems, setCartItems] = useState<Creation[]>([]);
@@ -517,8 +527,6 @@ export default function Home() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(0.9);
-  const [isMuted, setIsMuted] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("order");
 
   const [activeItem, setActiveItem] = useState<Creation | null>(null);
@@ -564,7 +572,32 @@ export default function Home() {
     setTimeout(() => setInlineNotice(null), 3000);
   };
 
-  const syncUserProfile = async (uid: string | null, email: string | null, meta?: Record<string, unknown>, provider?: string) => {
+  const fetchOrders = async (uid: string | null, email: string | null) => {
+    if (!uid && !email) return;
+    setLoadingOrders(true);
+    let query = supabase
+      .from("orders")
+      .select("id, creation_id, buyer_email, amount, type, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(25);
+
+    if (uid) {
+      query = query.eq("user_id", uid);
+    } else if (email) {
+      query = query.eq("buyer_email", email);
+    }
+
+    const { data } = await query;
+    if (data) setOrders(data as OrderRow[]);
+    setLoadingOrders(false);
+  };
+
+  const syncUserProfile = async (
+    uid: string | null,
+    email: string | null,
+    meta?: Record<string, unknown>,
+    provider?: string
+  ) => {
     const fallbackName =
       (typeof meta?.full_name === "string" && meta.full_name) ||
       (typeof meta?.name === "string" && meta.name) ||
@@ -659,6 +692,7 @@ export default function Home() {
         user?.user_metadata as Record<string, unknown> | undefined,
         user?.app_metadata?.provider as string | undefined
       );
+      await fetchOrders(uid, email);
     };
 
     try {
@@ -711,6 +745,7 @@ export default function Home() {
         user?.user_metadata as Record<string, unknown> | undefined,
         user?.app_metadata?.provider as string | undefined
       );
+      fetchOrders(uid, email);
     });
 
     return () => {
@@ -753,6 +788,33 @@ export default function Home() {
     showNotice("Account profile updated.");
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireAuth()) return;
+    setPasswordStatus(null);
+
+    if (newPassword.length < 6) {
+      setPasswordStatus("Password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordStatus("Passwords do not match.");
+      return;
+    }
+
+    setUpdatingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setUpdatingPassword(false);
+
+    if (error) {
+      setPasswordStatus(error.message);
+    } else {
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStatus("Password updated successfully.");
+    }
+  };
+
   const handleSelectPlan = (planId: string, name: string) => {
     if (!requireAuth()) return;
     setActivePlanId(planId);
@@ -774,7 +836,6 @@ export default function Home() {
       return;
     }
 
-    // Rate limit: max 5 messages per minute
     const now = Date.now();
     const recent = dmTimestamps.filter((t) => now - t < 60_000);
     if (recent.length >= 5) {
@@ -969,7 +1030,6 @@ export default function Home() {
     setTimeout(() => {
       if (audioRef.current) {
         audioRef.current.src = item.file_url!;
-        audioRef.current.volume = isMuted ? 0 : volume;
         audioRef.current.play().catch(() => {});
       }
     }, 50);
@@ -1026,22 +1086,11 @@ export default function Home() {
     playTrack(playableTracks[(idx - 1 + playableTracks.length) % playableTracks.length]);
   };
 
-  const handleVolumeChange = (val: number) => {
-    setVolume(val);
-    setIsMuted(val === 0);
-    if (audioRef.current) audioRef.current.volume = val;
-  };
-
-  const toggleMute = () => {
-    const next = !isMuted;
-    setIsMuted(next);
-    if (audioRef.current) audioRef.current.volume = next ? 0 : volume;
-  };
-
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUserId(null);
     setUserEmail(null);
+    setOrders([]);
     setBuyerEmailInput("");
     setCollabEmail("");
     setShowNotifModal(false);
@@ -1366,30 +1415,6 @@ export default function Home() {
   const showCarouselMode =
     !discoveryView && selectedCategory === "All" && !searchQuery.trim() && activeFilterCount === 0;
 
-  const toggleSaveCollection = (title: string) => {
-    if (!requireAuth()) return;
-    setSavedCollections((prev) => {
-      const next = prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title];
-      localStorage.setItem("kstudio_saved_collections", JSON.stringify(next));
-      showNotice(prev.includes(title) ? `Removed "${title}"` : `Saved "${title}"`);
-      return next;
-    });
-  };
-
-  const shareCollection = async (title: string) => {
-    const url = `${window.location.origin}/?collection=${encodeURIComponent(title)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `${title} • K Studio`, url });
-        return;
-      } catch {
-        // fallback
-      }
-    }
-    await navigator.clipboard.writeText(url);
-    showNotice("Collection link copied.");
-  };
-
   const uploadPitchFile = (file: File): Promise<string> => {
     return new Promise(async (resolve, reject) => {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -1518,6 +1543,7 @@ export default function Home() {
       },
     ]);
     if (error) throw error;
+    await fetchOrders(userId, userEmail);
   };
 
   const openCollabModal = (item: Creation, mode: "collab" | "pitch" = "collab") => {
@@ -1567,6 +1593,7 @@ export default function Home() {
     if (error) {
       setOrderError("Order error: " + error.message);
     } else {
+      await fetchOrders(userId, userEmail);
       showNotice(isBidding ? `Bid placed on "${activeItem.title}".` : `Order request sent for "${activeItem.title}".`);
       setActiveItem(null);
     }
@@ -1939,6 +1966,52 @@ export default function Home() {
               )}
             </button>
 
+            {/* Notifications */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowNotifModal((prev) => !prev);
+                  setShowProfileMenu(false);
+                }}
+                title="Notifications"
+                className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />
+                )}
+              </button>
+              {showNotifModal && (
+                <div className={`absolute right-0 top-10 z-40 w-72 rounded-xl border p-3 shadow-2xl ${theme.dropdownBg}`}>
+                  <div className="flex items-center justify-between border-b border-current/10 pb-2">
+                    <p className="text-xs font-bold">Notifications</p>
+                    <button
+                      onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+                      className={`text-[10px] font-semibold ${theme.accentText}`}
+                    >
+                      Mark read
+                    </button>
+                  </div>
+                  <div className="mt-2 space-y-1.5">
+                    {notifications.map((n) => (
+                      <p key={n.id} className={`rounded-lg bg-black/15 p-2 text-[11px] ${n.read ? theme.subtleText : ""}`}>
+                        {n.text}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Help */}
+            <button
+              onClick={() => setShowHelpModal(true)}
+              title="Help"
+              className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
+
             <button onClick={cycleTheme} title={`Theme: ${theme.name}`} className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100">
               <Palette className={`h-4 w-4 ${theme.accentText}`} />
             </button>
@@ -1959,6 +2032,7 @@ export default function Home() {
               )}
             </button>
 
+            {/* Profile Icon: photo only, no name text */}
             {userEmail ? (
               <div className="relative">
                 <button
@@ -1967,16 +2041,14 @@ export default function Home() {
                     setShowNotifModal(false);
                   }}
                   title="Profile Menu"
-                  className="flex items-center gap-1.5 rounded-full border border-current/15 p-1 pr-2 opacity-90 hover:opacity-100"
+                  aria-label="Profile Menu"
+                  className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-current/20 bg-black/25 opacity-95 transition hover:opacity-100"
                 >
                   {profile.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="Avatar" className="h-5 w-5 rounded-full object-cover" />
+                    <img src={profile.avatarUrl} alt="Profile" className="h-full w-full object-cover" />
                   ) : (
                     <User className="h-4 w-4" />
                   )}
-                  <span className="hidden max-w-[90px] truncate text-[11px] font-semibold sm:inline">
-                    {profile.displayName || userEmail.split("@")[0]}
-                  </span>
                 </button>
 
                 {showProfileMenu && (
@@ -1990,6 +2062,7 @@ export default function Home() {
                     <button
                       onClick={() => {
                         setShowProfileMenu(false);
+                        setPasswordStatus(null);
                         setAccountModalTab("account");
                       }}
                       className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
@@ -2005,7 +2078,18 @@ export default function Home() {
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
                     >
                       <Crown className="h-3.5 w-3.5" />
-                      Subscription ({activePlanId})
+                      Manage Subscription
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        fetchOrders(userId, userEmail);
+                        setAccountModalTab("orders");
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      Orders
                     </button>
                     <button
                       onClick={() => {
@@ -2017,10 +2101,6 @@ export default function Home() {
                       <Bug className="h-3.5 w-3.5" />
                       Bug Perks ({perkCredits} pts)
                     </button>
-                    <Link href="/purchases" onClick={() => setShowProfileMenu(false)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15">
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      Purchases
-                    </Link>
                     <button
                       onClick={() => {
                         setShowProfileMenu(false);
@@ -2407,48 +2487,128 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* Manage Account / Privacy Modal */}
-      {accountModalTab && (
-        <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      {/* Help Modal */}
+      {showHelpModal && (
+        <div onClick={() => setShowHelpModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 ${theme.dropdownBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <h3 className="text-lg font-bold">{accountModalTab === "account" ? "Manage Account" : "Privacy Policy"}</h3>
+              <h3 className="text-lg font-bold">K Studio Help</h3>
+              <button onClick={() => setShowHelpModal(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <div className={`mt-4 space-y-2.5 text-xs ${theme.subtleText}`}>
+              <p>• Click any artist name to open their full catalog &amp; playlist.</p>
+              <p>• Use <strong>Compose</strong> on Lyrics or Poetry to pitch a composition.</p>
+              <p>• Report bugs or suggest upgrades in <strong>Bug Perks</strong> to earn credits.</p>
+              <p>• Manage your profile, password, subscription, and orders from the profile icon.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Account / Orders / Privacy Modal */}
+      {accountModalTab && (
+        <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 ${theme.dropdownBg}`}>
+            <div className="flex items-center justify-between border-b border-current/10 pb-3">
+              <h3 className="text-lg font-bold">
+                {accountModalTab === "account"
+                  ? "Manage Account"
+                  : accountModalTab === "orders"
+                  ? "Orders"
+                  : "Privacy Policy"}
+              </h3>
               <button onClick={() => setAccountModalTab(null)}><X className="h-5 w-5" /></button>
             </div>
+
             {accountModalTab === "account" ? (
-              <form onSubmit={handleSaveProfile} className="mt-4 space-y-3 text-sm">
-                <p className={`text-xs ${theme.subtleText}`}>
-                  Synced from {profile.provider} ({userEmail || "Guest"})
-                </p>
-                <input
-                  type="text"
-                  value={editDisplayName}
-                  onChange={(e) => setEditDisplayName(e.target.value)}
-                  placeholder="Display / Artist Name"
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                />
-                <input
-                  type="url"
-                  value={editAvatarUrl}
-                  onChange={(e) => setEditAvatarUrl(e.target.value)}
-                  placeholder="Avatar URL (auto-fetched from Google/Facebook)"
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                />
-                <textarea
-                  rows={3}
-                  value={editBio}
-                  onChange={(e) => setEditBio(e.target.value)}
-                  placeholder="Short bio..."
-                  className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                />
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className={`w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg} ${theme.accentHover}`}
-                >
-                  {savingProfile ? "Saving..." : "Save Profile Changes"}
-                </button>
-              </form>
+              <div className="mt-4 space-y-5 text-sm">
+                <form onSubmit={handleSaveProfile} className="space-y-3">
+                  <p className={`text-xs ${theme.subtleText}`}>
+                    Synced from {profile.provider} ({userEmail || "Guest"})
+                  </p>
+                  <input
+                    type="text"
+                    value={editDisplayName}
+                    onChange={(e) => setEditDisplayName(e.target.value)}
+                    placeholder="Display / Artist Name"
+                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
+                  />
+                  <input
+                    type="url"
+                    value={editAvatarUrl}
+                    onChange={(e) => setEditAvatarUrl(e.target.value)}
+                    placeholder="Avatar URL (auto-fetched from Google/Facebook)"
+                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
+                  />
+                  <textarea
+                    rows={3}
+                    value={editBio}
+                    onChange={(e) => setEditBio(e.target.value)}
+                    placeholder="Short bio..."
+                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className={`w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg} ${theme.accentHover}`}
+                  >
+                    {savingProfile ? "Saving..." : "Save Profile Changes"}
+                  </button>
+                </form>
+
+                <form onSubmit={handleChangePassword} className="space-y-2.5 border-t border-current/10 pt-4">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <KeyRound className={`h-3.5 w-3.5 ${theme.accentText}`} />
+                    <span>Change Password</span>
+                  </div>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password (min 6 chars)"
+                    className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
+                  />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
+                  />
+                  {passwordStatus && (
+                    <p className={`text-xs ${passwordStatus.includes("successfully") ? "text-emerald-400" : "text-rose-400"}`}>
+                      {passwordStatus}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={updatingPassword}
+                    className={`w-full rounded-xl border py-2 text-xs font-bold ${theme.buttonOutline}`}
+                  >
+                    {updatingPassword ? "Updating..." : "Update Password"}
+                  </button>
+                </form>
+              </div>
+            ) : accountModalTab === "orders" ? (
+              <div className="mt-4 space-y-2.5">
+                {loadingOrders ? (
+                  <p className={`py-6 text-center text-xs ${theme.subtleText}`}>Loading orders...</p>
+                ) : orders.length === 0 ? (
+                  <p className={`py-6 text-center text-xs ${theme.subtleText}`}>No orders found yet.</p>
+                ) : (
+                  orders.map((ord) => (
+                    <div key={ord.id} className={`flex items-center justify-between rounded-xl border p-3 text-xs ${theme.buttonOutline}`}>
+                      <div>
+                        <p className="font-bold">{ord.type.replace("_", " ")}</p>
+                        <p className={`text-[10px] ${theme.subtleText}`}>
+                          {new Date(ord.created_at).toLocaleDateString("en-IN")} • {ord.status}
+                        </p>
+                      </div>
+                      <span className={`font-extrabold ${theme.accentText}`}>₹{Number(ord.amount || 0).toLocaleString("en-IN")}</span>
+                    </div>
+                  ))
+                )}
+              </div>
             ) : (
               <div className={`mt-4 space-y-2 text-xs ${theme.subtleText}`}>
                 <p>OAuth profile fields (name/avatar) are fetched only to personalize your creator account and can be edited anytime in Manage Account.</p>
@@ -2464,7 +2624,7 @@ export default function Home() {
         <div onClick={() => setShowPlansModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-3xl rounded-2xl border p-6 ${theme.dropdownBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <h3 className="text-lg font-bold">Subscription Plans</h3>
+              <h3 className="text-lg font-bold">Manage Subscription</h3>
               <button onClick={() => setShowPlansModal(false)}><X className="h-5 w-5" /></button>
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -2686,6 +2846,9 @@ export default function Home() {
                 {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
               </button>
               <button onClick={playNext}><SkipForward className="h-4 w-4" /></button>
+              <button onClick={cyclePlayMode} title={`Mode: ${playMode}`} className="opacity-80 hover:opacity-100">
+                <Repeat className={`h-4 w-4 ${playMode !== "order" ? theme.accentText : ""}`} />
+              </button>
             </div>
             <button onClick={() => openOrderModal(currentTrack)} className={`rounded-full px-4 py-2 text-xs font-extrabold ${theme.accentBg}`}>
               ₹{currentTrack.price}

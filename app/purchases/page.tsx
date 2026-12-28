@@ -73,7 +73,7 @@ export default function PurchasesPage() {
         .from("orders")
         .select("id,creation_id,amount,status,paid_at,created_at")
         .eq("user_id", session.user.id)
-        .eq("status", "paid")
+        .in("status", ["paid", "refunded"])
         .order("paid_at", { ascending: false });
 
       if (!active) return;
@@ -84,12 +84,12 @@ export default function PurchasesPage() {
         return;
       }
 
-      const paidOrders = (orderData || []) as Order[];
-      setOrders(paidOrders);
+      const visibleOrders = (orderData || []) as Order[];
+      setOrders(visibleOrders);
 
       const creationIds = Array.from(
         new Set(
-          paidOrders
+          visibleOrders
             .map((order) => order.creation_id)
             .filter((id): id is number | string => id !== null)
         )
@@ -123,12 +123,21 @@ export default function PurchasesPage() {
     };
   }, [router]);
 
-  const paidOrders = useMemo(
-    () => orders.filter((order) => order.status === "paid"),
+  const visibleOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) => order.status === "paid" || order.status === "refunded"
+      ),
     [orders]
   );
 
-  const downloadOrder = async (orderId: number | string, title?: string) => {
+  const downloadOrder = async (order: Order, title?: string) => {
+    if (order.status === "refunded") {
+      setError("This order has been refunded and cannot be downloaded.");
+      return;
+    }
+
+    const orderId = order.id;
     setDownloadingId(String(orderId));
     setError(null);
 
@@ -224,17 +233,18 @@ export default function PurchasesPage() {
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
             {error}
           </div>
-        ) : paidOrders.length === 0 ? (
+        ) : visibleOrders.length === 0 ? (
           <div className="flex flex-col items-center rounded-2xl border border-white/10 py-16 text-slate-400">
             <ShoppingBag className="mb-3 h-8 w-8" />
-            <p className="text-sm">You do not have any paid purchases yet.</p>
+            <p className="text-sm">You do not have any purchases yet.</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {paidOrders.map((order) => {
+            {visibleOrders.map((order) => {
               const creation = order.creation_id
                 ? creations[String(order.creation_id)]
                 : undefined;
+              const isRefunded = order.status === "refunded";
               const isDownloading = downloadingId === String(order.id);
 
               return (
@@ -255,30 +265,48 @@ export default function PurchasesPage() {
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-sm font-bold">
-                      {creation?.title || `Purchase #${String(order.id)}`}
-                    </h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-sm font-bold">
+                        {creation?.title || `Purchase #${String(order.id)}`}
+                      </h2>
+                      {isRefunded && (
+                        <span className="rounded-full border border-rose-400/30 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
+                          Refunded
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-1 text-xs text-slate-400">
                       {creation?.category || "Digital item"} ·{" "}
                       {order.paid_at
                         ? new Date(order.paid_at).toLocaleDateString()
-                        : "Paid"}
+                        : isRefunded
+                          ? "Refunded"
+                          : "Paid"}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => downloadOrder(order.id, creation?.title)}
-                    disabled={isDownloading}
-                    className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isDownloading ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5" />
-                    )}
-                    Download
-                  </button>
+                  {isRefunded ? (
+                    <span
+                      aria-disabled="true"
+                      className="cursor-not-allowed rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-400"
+                    >
+                      Refunded
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => downloadOrder(order, creation?.title)}
+                      disabled={isDownloading}
+                      className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isDownloading ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      Download
+                    </button>
+                  )}
                 </article>
               );
             })}

@@ -20,7 +20,11 @@ import {
   Pause,
   SkipBack,
   SkipForward,
+  Shuffle,
   Repeat,
+  ListOrdered,
+  Volume2,
+  VolumeX,
   BookOpen,
   Download,
   Share2,
@@ -31,6 +35,9 @@ import {
   X,
   Check,
   CheckCircle2,
+  Disc3,
+  Radio,
+  Mic,
   ShoppingCart,
   Send,
   Pencil,
@@ -38,21 +45,29 @@ import {
   ChevronDown,
   Trash2,
   HelpCircle,
+  CreditCard,
+  QrCode,
+  Building2,
+  Smartphone,
   MoreVertical,
   Bell,
   User,
+  Settings,
   Shield,
+  FileText,
   ArrowLeft,
   LayoutGrid,
   List,
-  MessageSquare,
+  Bookmark,
   Crown,
+  Package,
+  KeyRound,
+  MessageSquare,
   Award,
   Bug,
   Ban,
   Flag,
-  Package,
-  KeyRound,
+  Trophy,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -73,7 +88,6 @@ type Creation = {
   user_email?: string | null;
   artist_name?: string | null;
   is_royalty_free?: boolean | null;
-  funding_grant?: string | null;
 };
 
 type OrderRow = {
@@ -84,6 +98,21 @@ type OrderRow = {
   type: string;
   status: string;
   created_at: string;
+};
+
+type ProfileMeta = {
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string;
+  provider: string;
+};
+
+type DmMessage = {
+  id: string;
+  sender: string;
+  recipient: string;
+  body: string;
+  createdAt: string;
 };
 
 type LicenseTier = {
@@ -123,21 +152,6 @@ type CollectionTitle =
 type DiscoveryView = {
   title: CollectionTitle;
   style: PlaylistStyle;
-};
-
-type ProfileMeta = {
-  displayName: string;
-  avatarUrl: string | null;
-  bio: string;
-  provider: string;
-};
-
-type DmMessage = {
-  id: string;
-  sender: string;
-  recipient: string;
-  body: string;
-  createdAt: string;
 };
 
 const CATEGORIES = [
@@ -439,7 +453,6 @@ export default function Home() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
 
-  // OAuth profile sync & Manage Account
   const [profile, setProfile] = useState<ProfileMeta>({
     displayName: "",
     avatarUrl: null,
@@ -451,21 +464,17 @@ export default function Home() {
   const [editBio, setEditBio] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Password change inside Manage Account
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordStatus, setPasswordStatus] = useState<string | null>(null);
   const [updatingPassword, setUpdatingPassword] = useState(false);
 
-  // Orders history
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
-  // Subscription plans
   const [showPlansModal, setShowPlansModal] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string>("free");
 
-  // Secured DMs
   const [showDmDrawer, setShowDmDrawer] = useState(false);
   const [dmRecipient, setDmRecipient] = useState("");
   const [dmDraft, setDmDraft] = useState("");
@@ -474,7 +483,6 @@ export default function Home() {
   const [dmTimestamps, setDmTimestamps] = useState<number[]>([]);
   const [dmNotice, setDmNotice] = useState<string | null>(null);
 
-  // Bug reports & upgrade perks
   const [showPerksModal, setShowPerksModal] = useState(false);
   const [perkCredits, setPerkCredits] = useState(0);
   const [reportType, setReportType] = useState<"bug" | "upgrade">("bug");
@@ -498,12 +506,15 @@ export default function Home() {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [accountModalTab, setAccountModalTab] = useState<"account" | "orders" | "privacy" | null>(null);
+  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | "orders" | "privacy" | null>(null);
 
   const [notifications, setNotifications] = useState<{ id: string; text: string; read: boolean }[]>([
-    { id: "n-1", text: "Welcome to K Studio — explore Royalty-Free & Top 10 charts.", read: false },
+    { id: "n-1", text: "Welcome to K Studio — explore Top 10 of the Week & Royalty-Free.", read: false },
   ]);
-  const unreadNotifCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+  const unreadNotifCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
 
   const [cartItems, setCartItems] = useState<Creation[]>([]);
   const [showCartModal, setShowCartModal] = useState(false);
@@ -527,6 +538,8 @@ export default function Home() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(0.9);
+  const [isMuted, setIsMuted] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("order");
 
   const [activeItem, setActiveItem] = useState<Creation | null>(null);
@@ -580,13 +593,7 @@ export default function Home() {
       .select("id, creation_id, buyer_email, amount, type, status, created_at")
       .order("created_at", { ascending: false })
       .limit(25);
-
-    if (uid) {
-      query = query.eq("user_id", uid);
-    } else if (email) {
-      query = query.eq("buyer_email", email);
-    }
-
+    query = uid ? query.eq("user_id", uid) : query.eq("buyer_email", email!);
     const { data } = await query;
     if (data) setOrders(data as OrderRow[]);
     setLoadingOrders(false);
@@ -620,7 +627,6 @@ export default function Home() {
         .select("display_name, avatar_url, bio")
         .eq("id", uid)
         .maybeSingle();
-
       if (data) {
         nextProfile = {
           displayName: data.display_name || fallbackName,
@@ -630,12 +636,7 @@ export default function Home() {
         };
       } else if (email) {
         await supabase.from("profiles").upsert(
-          {
-            id: uid,
-            email,
-            display_name: fallbackName,
-            avatar_url: fallbackAvatar,
-          },
+          { id: uid, email, display_name: fallbackName, avatar_url: fallbackAvatar },
           { onConflict: "id" }
         );
       }
@@ -767,23 +768,12 @@ export default function Home() {
 
     if (userId) {
       await supabase.from("profiles").upsert(
-        {
-          id: userId,
-          email: userEmail,
-          display_name: cleanedName,
-          avatar_url: cleanedAvatar,
-          bio: cleanedBio,
-        },
+        { id: userId, email: userEmail, display_name: cleanedName, avatar_url: cleanedAvatar, bio: cleanedBio },
         { onConflict: "id" }
       );
     }
 
-    setProfile((prev) => ({
-      ...prev,
-      displayName: cleanedName,
-      avatarUrl: cleanedAvatar,
-      bio: cleanedBio,
-    }));
+    setProfile((prev) => ({ ...prev, displayName: cleanedName, avatarUrl: cleanedAvatar, bio: cleanedBio }));
     setSavingProfile(false);
     showNotice("Account profile updated.");
   };
@@ -792,7 +782,6 @@ export default function Home() {
     e.preventDefault();
     if (!requireAuth()) return;
     setPasswordStatus(null);
-
     if (newPassword.length < 6) {
       setPasswordStatus("Password must be at least 6 characters.");
       return;
@@ -801,11 +790,9 @@ export default function Home() {
       setPasswordStatus("Passwords do not match.");
       return;
     }
-
     setUpdatingPassword(true);
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setUpdatingPassword(false);
-
     if (error) {
       setPasswordStatus(error.message);
     } else {
@@ -850,29 +837,21 @@ export default function Home() {
       body,
       createdAt: new Date().toISOString(),
     };
-
-    const nextMessages = [...dmMessages, msg];
-    setDmMessages(nextMessages);
+    const next = [...dmMessages, msg];
+    setDmMessages(next);
     setDmTimestamps([...recent, now]);
     setDmDraft("");
-    localStorage.setItem("kstudio_dms", JSON.stringify(nextMessages));
+    localStorage.setItem("kstudio_dms", JSON.stringify(next));
 
     await supabase.from("messages").insert([
-      {
-        sender_id: userId,
-        sender_email: userEmail,
-        recipient_handle: recipient,
-        body,
-      },
+      { sender_id: userId, sender_email: userEmail, recipient_handle: recipient, body },
     ]);
   };
 
   const handleBlockRecipient = () => {
     const target = dmRecipient.trim().toLowerCase();
     if (!target) return;
-    const next = blockedUsers.includes(target)
-      ? blockedUsers.filter((u) => u !== target)
-      : [...blockedUsers, target];
+    const next = blockedUsers.includes(target) ? blockedUsers.filter((u) => u !== target) : [...blockedUsers, target];
     setBlockedUsers(next);
     localStorage.setItem("kstudio_blocked_users", JSON.stringify(next));
     setDmNotice(blockedUsers.includes(target) ? `Unblocked ${target}` : `Blocked ${target}`);
@@ -882,11 +861,7 @@ export default function Home() {
     const target = dmRecipient.trim().toLowerCase();
     if (!target || !requireAuth()) return;
     await supabase.from("content_reports").insert([
-      {
-        reporter_id: userId,
-        target_handle: target,
-        reason: "DM safety review",
-      },
+      { reporter_id: userId, target_handle: target, reason: "DM safety review" },
     ]);
     setDmNotice(`Reported ${target} for safety review.`);
   };
@@ -941,7 +916,6 @@ export default function Home() {
     setSelectedKeys([]);
     setDiscoveryView(null);
     setSearchQuery("");
-    setSelectedCategory("All");
   };
 
   const activeFilterCount =
@@ -954,7 +928,10 @@ export default function Home() {
   const moodOptions = useMemo(
     () =>
       Array.from(
-        new Set([...DEFAULT_MOODS, ...(creations.map((c) => c.mood).filter(Boolean) as string[])])
+        new Set([
+          ...DEFAULT_MOODS,
+          ...(creations.map((c) => c.mood).filter(Boolean) as string[]),
+        ])
       ),
     [creations]
   );
@@ -962,7 +939,10 @@ export default function Home() {
   const keyOptions = useMemo(
     () =>
       Array.from(
-        new Set([...ALL_KEYS, ...(creations.map((c) => c.key_scale).filter(Boolean) as string[])])
+        new Set([
+          ...ALL_KEYS,
+          ...(creations.map((c) => c.key_scale).filter(Boolean) as string[]),
+        ])
       ),
     [creations]
   );
@@ -1030,6 +1010,7 @@ export default function Home() {
     setTimeout(() => {
       if (audioRef.current) {
         audioRef.current.src = item.file_url!;
+        audioRef.current.volume = isMuted ? 0 : volume;
         audioRef.current.play().catch(() => {});
       }
     }, 50);
@@ -1073,7 +1054,8 @@ export default function Home() {
   const playNext = () => {
     if (playableTracks.length === 0) return;
     if (playMode === "shuffle") {
-      playTrack(playableTracks[Math.floor(Math.random() * playableTracks.length)]);
+      const randomTrack = playableTracks[Math.floor(Math.random() * playableTracks.length)];
+      playTrack(randomTrack);
       return;
     }
     const idx = playableTracks.findIndex((t) => t.id === currentTrack?.id);
@@ -1084,6 +1066,18 @@ export default function Home() {
     if (playableTracks.length === 0) return;
     const idx = playableTracks.findIndex((t) => t.id === currentTrack?.id);
     playTrack(playableTracks[(idx - 1 + playableTracks.length) % playableTracks.length]);
+  };
+
+  const handleVolumeChange = (val: number) => {
+    setVolume(val);
+    setIsMuted(val === 0);
+    if (audioRef.current) audioRef.current.volume = val;
+  };
+
+  const toggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    if (audioRef.current) audioRef.current.volume = next ? 0 : volume;
   };
 
   const handleLogout = async () => {
@@ -1174,7 +1168,9 @@ export default function Home() {
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             setEditThumbProgress(100);
-            const { data: publicData } = supabase.storage.from("creations-files").getPublicUrl(uniqueName);
+            const { data: publicData } = supabase.storage
+              .from("creations-files")
+              .getPublicUrl(uniqueName);
             resolve(publicData.publicUrl);
           } else {
             reject(new Error(`Upload failed (${xhr.status})`));
@@ -1219,13 +1215,18 @@ export default function Home() {
       thumbnail_url: isCoverArt ? null : editThumbUrl,
     };
 
-    const { error } = await supabase.from("creations").update(updatedData).eq("id", editItem.id);
+    const { error } = await supabase
+      .from("creations")
+      .update(updatedData)
+      .eq("id", editItem.id);
 
     setSavingEdit(false);
     if (error) {
       setEditError("Update error: " + error.message);
     } else {
-      setCreations((prev) => prev.map((c) => (c.id === editItem.id ? { ...c, ...updatedData } : c)));
+      setCreations((prev) =>
+        prev.map((c) => (c.id === editItem.id ? { ...c, ...updatedData } : c))
+      );
       setEditItem(null);
       showNotice("Upload updated.");
     }
@@ -1338,16 +1339,14 @@ export default function Home() {
   );
 
   const top10WeeklyItems = useMemo(() => trendingItems.slice(0, 10), [trendingItems]);
-
   const royaltyFreeItems = useMemo(() => creations.filter(isRoyaltyFreeItem), [creations]);
 
   const trendingArtists = useMemo(() => {
-    const map = new Map<string, { name: string; slug: string; email: string; count: number; score: number }>();
+    const map = new Map<string, { name: string; slug: string; count: number; score: number }>();
     for (const item of creations) {
       const name = getArtistDisplayName(item);
       const slug = getArtistSlug(item);
-      const email = item.user_email || name;
-      const existing = map.get(slug) || { name, slug, email, count: 0, score: 0 };
+      const existing = map.get(slug) || { name, slug, count: 0, score: 0 };
       existing.count += 1;
       existing.score += (playCounts[item.id] || 1) + (likedIds.includes(item.id) ? 3 : 0);
       map.set(slug, existing);
@@ -1362,7 +1361,10 @@ export default function Home() {
   }, [creations, likedIds]);
 
   const newItems = useMemo(
-    () => [...creations].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+    () =>
+      [...creations].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      ),
     [creations]
   );
 
@@ -1415,16 +1417,43 @@ export default function Home() {
   const showCarouselMode =
     !discoveryView && selectedCategory === "All" && !searchQuery.trim() && activeFilterCount === 0;
 
+  const toggleSaveCollection = (title: string) => {
+    if (!requireAuth()) return;
+    setSavedCollections((prev) => {
+      const next = prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title];
+      localStorage.setItem("kstudio_saved_collections", JSON.stringify(next));
+      showNotice(prev.includes(title) ? `Removed "${title}"` : `Saved "${title}"`);
+      return next;
+    });
+  };
+
+  const shareCollection = async (title: string) => {
+    const url = `${window.location.origin}/?collection=${encodeURIComponent(title)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${title} • K Studio`, url });
+        return;
+      } catch {
+        // fallback
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    showNotice("Collection link copied.");
+  };
+
   const uploadPitchFile = (file: File): Promise<string> => {
     return new Promise(async (resolve, reject) => {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
       if (!supabaseUrl || !supabaseKey) {
         reject(new Error("Supabase environment variables are missing."));
         return;
       }
+
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token || supabaseKey;
+
       const ext = file.name.split(".").pop();
       const uniqueName = `pitch-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
       const uploadEndpoint = `${supabaseUrl}/storage/v1/object/creations-files/${uniqueName}`;
@@ -1437,17 +1466,23 @@ export default function Home() {
       xhr.setRequestHeader("x-upsert", "true");
 
       xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable) setPitchFileProgress(Math.round((event.loaded / event.total) * 100));
+        if (event.lengthComputable) {
+          setPitchFileProgress(Math.round((event.loaded / event.total) * 100));
+        }
       };
+
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           setPitchFileProgress(100);
-          const { data: publicData } = supabase.storage.from("creations-files").getPublicUrl(uniqueName);
+          const { data: publicData } = supabase.storage
+            .from("creations-files")
+            .getPublicUrl(uniqueName);
           resolve(publicData.publicUrl);
         } else {
           reject(new Error(`Upload failed (${xhr.status})`));
         }
       };
+
       xhr.onerror = () => reject(new Error("Network error during upload."));
       xhr.send(file);
     });
@@ -1465,7 +1500,8 @@ export default function Home() {
       const url = await uploadPitchFile(selected);
       setPitchFileUrl(url);
     } catch (err: unknown) {
-      setCollabError("Pitch file upload error: " + (err instanceof Error ? err.message : "Upload error"));
+      const msg = err instanceof Error ? err.message : "Upload error";
+      setCollabError("Pitch file upload error: " + msg);
       setPitchFileName(null);
       setPitchFileProgress(0);
     } finally {
@@ -1594,7 +1630,11 @@ export default function Home() {
       setOrderError("Order error: " + error.message);
     } else {
       await fetchOrders(userId, userEmail);
-      showNotice(isBidding ? `Bid placed on "${activeItem.title}".` : `Order request sent for "${activeItem.title}".`);
+      showNotice(
+        isBidding
+          ? `Bid placed on "${activeItem.title}".`
+          : `Order request sent for "${activeItem.title}".`
+      );
       setActiveItem(null);
     }
   };
@@ -1626,7 +1666,7 @@ export default function Home() {
     if (error) {
       setCollabError("Request error: " + error.message);
     } else {
-      showNotice(collabMode === "pitch" ? "Composition pitch sent." : "Collaboration request sent.");
+      showNotice("Collaboration request sent.");
       setCollabItem(null);
     }
   };
@@ -1635,10 +1675,14 @@ export default function Home() {
     const shareUrl = `${window.location.origin}/?search=${encodeURIComponent(item.title)}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: item.title, text: `Check out "${item.title}" on K Studio!`, url: shareUrl });
+        await navigator.share({
+          title: item.title,
+          text: `Check out "${item.title}" (${item.category}) on K Studio!`,
+          url: shareUrl,
+        });
         return;
       } catch {
-        // fallback
+        // Fallback to copy
       }
     }
     await navigator.clipboard.writeText(shareUrl);
@@ -1649,7 +1693,9 @@ export default function Home() {
   const handleDownload = (item: Creation) => {
     if (!requireAuth()) return;
     if ((item.category === "Lyrics" || item.category === "Poetry") && item.lyrics_text) {
-      const blob = new Blob([`${item.title}\n\n${item.lyrics_text}`], { type: "text/plain;charset=utf-8" });
+      const blob = new Blob([`${item.title}\n\n${item.lyrics_text}`], {
+        type: "text/plain;charset=utf-8",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -1670,17 +1716,25 @@ export default function Home() {
   };
 
   const getCategoryIcon = (category: string) => {
-    if (category === "Beat" || category === "Composition") return <Music className={`h-8 w-8 ${theme.accentText}`} />;
+    if (category === "Beat" || category === "Composition")
+      return <Music className={`h-8 w-8 ${theme.accentText}`} />;
     if (category === "Sample Pack") return <Layers className={`h-8 w-8 ${theme.accentText}`} />;
-    if (category === "Lyrics" || category === "Poetry") return <Feather className={`h-8 w-8 ${theme.accentText}`} />;
+    if (category === "Lyrics" || category === "Poetry")
+      return <Feather className={`h-8 w-8 ${theme.accentText}`} />;
     if (category === "Visualiser") return <Video className={`h-8 w-8 ${theme.accentText}`} />;
     return <ImageIcon className={`h-8 w-8 ${theme.accentText}`} />;
   };
 
   const renderPreviewIcon = (item: Creation, isPlayingRow: boolean) => {
-    if (item.category === "Lyrics" || item.category === "Poetry") return <BookOpen className="h-3.5 w-3.5" />;
-    if (item.category === "Cover Art") return <Eye className="h-3.5 w-3.5" />;
-    if (isPlayingRow) return <Pause className="h-3.5 w-3.5" />;
+    if (item.category === "Lyrics" || item.category === "Poetry") {
+      return <BookOpen className="h-3.5 w-3.5" />;
+    }
+    if (item.category === "Cover Art") {
+      return <Eye className="h-3.5 w-3.5" />;
+    }
+    if (isPlayingRow) {
+      return <Pause className="h-3.5 w-3.5" />;
+    }
     return <Play className="h-3.5 w-3.5 fill-current pl-0.5" />;
   };
 
@@ -1705,26 +1759,29 @@ export default function Home() {
       >
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-0.5 sm:mb-2 sm:gap-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <span className={`truncate rounded-full border border-current/20 px-1.5 py-0.5 text-[7px] font-semibold sm:px-2 sm:text-[10px] ${theme.accentText}`}>
-                {item.category}
-              </span>
-              {royaltyFree && (
-                <span className="hidden rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[8px] font-bold text-emerald-400 sm:inline">
-                  RF
-                </span>
-              )}
-            </div>
+            <span className={`truncate rounded-full border border-current/20 px-1.5 py-0.5 text-[7px] font-semibold sm:px-2 sm:text-[10px] ${theme.accentText}`}>
+              {item.category}
+            </span>
             <div className="flex items-center gap-1 sm:gap-1.5">
               {isOwner && (
-                <button onClick={() => openEditModal(item)} title="Edit Upload" className={`${theme.subtleText} transition hover:opacity-80`}>
+                <button
+                  onClick={() => openEditModal(item)}
+                  title="Edit Upload"
+                  className={`${theme.subtleText} transition hover:opacity-80`}
+                >
                   <Pencil className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" />
                 </button>
               )}
-              <button onClick={() => toggleLike(item)} title="Favorite" className="transition hover:scale-110">
+              <button
+                onClick={() => toggleLike(item)}
+                title={isLiked ? "Remove from Favorites" : "Add to Favorites"}
+                className="transition hover:scale-110"
+              >
                 <Heart
                   className={`h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 ${
-                    isLiked ? "fill-rose-500 text-rose-500" : `${theme.subtleText} hover:text-rose-400`
+                    isLiked
+                      ? "fill-rose-500 text-rose-500"
+                      : `${theme.subtleText} hover:text-rose-400`
                   }`}
                 />
               </button>
@@ -1738,7 +1795,12 @@ export default function Home() {
               item.thumbnail_url ? (
                 <img src={item.thumbnail_url} alt={item.title} className="aspect-square w-full object-cover" />
               ) : (
-                <video src={item.file_url} muted preload="metadata" className="pointer-events-none aspect-square w-full object-cover" />
+                <video
+                  src={item.file_url}
+                  muted
+                  preload="metadata"
+                  className="pointer-events-none aspect-square w-full object-cover"
+                />
               )
             ) : item.thumbnail_url ? (
               <img src={item.thumbnail_url} alt={item.title} className="aspect-square w-full object-cover" />
@@ -1749,25 +1811,63 @@ export default function Home() {
             )}
 
             <div className="absolute bottom-1 left-1 sm:bottom-2 sm:left-2">
-              <button
-                onClick={() => openItemPreview(item)}
-                className={`flex h-6 w-6 items-center justify-center rounded-full backdrop-blur-sm transition hover:scale-110 sm:h-9 sm:w-9 ${
-                  isThisPlaying ? theme.accentBg : "bg-black/70 text-white hover:bg-black/90"
-                }`}
-              >
-                {renderPreviewIcon(item, isThisPlaying)}
-              </button>
+              {isTextCategory ? (
+                <button
+                  onClick={() => setReadItem(item)}
+                  title="Read"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                >
+                  <BookOpen className="h-3 w-3 sm:h-4 sm:w-4" />
+                </button>
+              ) : item.category === "Cover Art" ? (
+                <button
+                  onClick={() => setViewImageItem(item)}
+                  title="View"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                >
+                  <Eye className="h-3 w-3 sm:h-4 sm:w-4" />
+                </button>
+              ) : item.category === "Visualiser" ? (
+                <button
+                  onClick={() => openItemPreview(item)}
+                  title="Play Video"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                >
+                  <Play className="h-3 w-3 fill-white pl-0.5 sm:h-4 sm:w-4" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => playTrack(item)}
+                  title={isThisPlaying ? "Pause" : "Play"}
+                  className={`flex h-6 w-6 items-center justify-center rounded-full backdrop-blur-sm transition hover:scale-110 sm:h-9 sm:w-9 ${
+                    isThisPlaying
+                      ? theme.accentBg
+                      : "bg-black/70 text-white hover:bg-black/90"
+                  }`}
+                >
+                  {isThisPlaying ? (
+                    <Pause className="h-3 w-3 fill-current sm:h-4 sm:w-4" />
+                  ) : (
+                    <Play className="h-3 w-3 fill-current pl-0.5 sm:h-4 sm:w-4" />
+                  )}
+                </button>
+              )}
             </div>
 
-            {item.bpm && (item.category === "Beat" || item.category === "Composition" || item.category === "Sample Pack") && (
-              <span className="absolute bottom-1 right-1 inline rounded-full bg-black/75 px-1.5 py-0.5 text-[7px] font-medium text-white backdrop-blur-sm sm:bottom-2 sm:right-2 sm:px-2 sm:text-[10px]">
-                {item.bpm} BPM
-              </span>
-            )}
+            {item.bpm &&
+              (item.category === "Beat" ||
+                item.category === "Composition" ||
+                item.category === "Sample Pack") && (
+                <span className="absolute bottom-1 right-1 inline rounded-full bg-black/75 px-1.5 py-0.5 text-[7px] font-medium text-white backdrop-blur-sm sm:bottom-2 sm:right-2 sm:px-2 sm:text-[10px]">
+                  {item.bpm} BPM
+                </span>
+              )}
           </div>
 
           <div className="flex items-center justify-between gap-1">
-            <h2 className="truncate text-[8px] font-bold leading-tight sm:text-sm">{item.title}</h2>
+            <h2 className="truncate text-[8px] font-bold leading-tight sm:text-sm">
+              {item.title}
+            </h2>
             <p className={`shrink-0 text-[8px] font-normal leading-tight sm:text-xs sm:font-medium ${theme.accentText}`}>
               {royaltyFree ? "Free" : `₹${item.price}`}
             </p>
@@ -1779,6 +1879,21 @@ export default function Home() {
           >
             {artistName}
           </Link>
+
+          {(item.mood || item.key_scale) && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {item.mood && (
+                <span className={`rounded bg-white/10 px-1.5 py-0.5 text-[8px] ${theme.subtleText}`}>
+                  {item.mood}
+                </span>
+              )}
+              {item.key_scale && (
+                <span className={`rounded bg-white/10 px-1.5 py-0.5 text-[8px] ${theme.subtleText}`}>
+                  {item.key_scale}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-1.5 flex items-center justify-between gap-0.5 border-t border-current/10 pt-1.5 sm:mt-2.5 sm:gap-1 sm:pt-2">
@@ -1815,11 +1930,10 @@ export default function Home() {
                 Buy
               </BuyButton>
             )}
-
             {isTextCategory ? (
               <button
                 onClick={() => openCollabModal(item, "pitch")}
-                title="Compose on this"
+                title="Compose"
                 className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[7px] font-bold transition sm:px-2 sm:py-1 sm:text-[10px] ${theme.buttonOutline}`}
               >
                 <Music className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
@@ -1834,7 +1948,6 @@ export default function Home() {
                 <Handshake className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               </button>
             )}
-
             <button
               onClick={() => addToCart(item)}
               title="Add to Cart"
@@ -1848,16 +1961,20 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setOpenMenuKey(isMenuOpen ? null : rowKey)}
+              title="More options"
               className={`inline-flex rounded-full border p-0.5 transition sm:p-1 ${theme.buttonOutline}`}
             >
               <MoreVertical className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" />
             </button>
 
             {isMenuOpen && (
-              <div className={`absolute bottom-full right-0 z-50 mb-1.5 w-36 rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}>
+              <div
+                className={`absolute bottom-full right-0 z-50 mb-1.5 w-36 rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
+              >
                 <button
                   type="button"
                   onClick={() => {
+                    if (!requireAuth()) return;
                     setDmRecipient(item.user_email || artistName);
                     setShowDmDrawer(true);
                     setOpenMenuKey(null);
@@ -1886,7 +2003,11 @@ export default function Home() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
                 >
-                  {copiedId === item.id ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Share2 className="h-3.5 w-3.5" />}
+                  {copiedId === item.id ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <Share2 className="h-3.5 w-3.5" />
+                  )}
                   {copiedId === item.id ? "Copied!" : "Share"}
                 </button>
               </div>
@@ -1940,10 +2061,14 @@ export default function Home() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5" data-dismiss-root>
-            <button onClick={() => setShowPlansModal(true)} title="Plans" className="flex items-center gap-1 rounded-full border border-current/15 px-2.5 py-1 text-[11px] font-bold hover:opacity-90">
-              <Crown className={`h-3.5 w-3.5 ${theme.accentText}`} />
-              <span className="hidden sm:inline">Plans</span>
+          <div className="flex items-center gap-2 sm:gap-3" data-dismiss-root>
+            <button
+              onClick={cycleTheme}
+              title={`Theme: ${theme.name}`}
+              aria-label={`Theme: ${theme.name}`}
+              className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+            >
+              <Palette className={`h-4 w-4 ${theme.accentText}`} />
             </button>
 
             <button
@@ -1952,12 +2077,18 @@ export default function Home() {
                 setShowDmDrawer(true);
               }}
               title="Direct Messages"
+              aria-label="Direct Messages"
               className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
             >
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            <button onClick={() => setShowPerksModal(true)} title="Bug & Upgrade Perks" className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100">
+            <button
+              onClick={() => setShowPerksModal(true)}
+              title="Bug & Upgrade Perks"
+              aria-label="Bug & Upgrade Perks"
+              className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+            >
               <Award className="h-4 w-4" />
               {perkCredits > 0 && (
                 <span className="absolute -right-1 -top-1 rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white">
@@ -1966,54 +2097,13 @@ export default function Home() {
               )}
             </button>
 
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                onClick={() => {
-                  setShowNotifModal((prev) => !prev);
-                  setShowProfileMenu(false);
-                }}
-                title="Notifications"
-                className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadNotifCount > 0 && (
-                  <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-rose-500" />
-                )}
-              </button>
-              {showNotifModal && (
-                <div className={`absolute right-0 top-10 z-40 w-72 rounded-xl border p-3 shadow-2xl ${theme.dropdownBg}`}>
-                  <div className="flex items-center justify-between border-b border-current/10 pb-2">
-                    <p className="text-xs font-bold">Notifications</p>
-                    <button
-                      onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
-                      className={`text-[10px] font-semibold ${theme.accentText}`}
-                    >
-                      Mark read
-                    </button>
-                  </div>
-                  <div className="mt-2 space-y-1.5">
-                    {notifications.map((n) => (
-                      <p key={n.id} className={`rounded-lg bg-black/15 p-2 text-[11px] ${n.read ? theme.subtleText : ""}`}>
-                        {n.text}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Help */}
             <button
               onClick={() => setShowHelpModal(true)}
-              title="Help"
+              title="Help & Support"
+              aria-label="Help & Support"
               className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
             >
               <HelpCircle className="h-4 w-4" />
-            </button>
-
-            <button onClick={cycleTheme} title={`Theme: ${theme.name}`} className="flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100">
-              <Palette className={`h-4 w-4 ${theme.accentText}`} />
             </button>
 
             <button
@@ -2023,6 +2113,7 @@ export default function Home() {
               }}
               className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
               title="Cart"
+              aria-label="Cart"
             >
               <ShoppingCart className="h-4 w-4" />
               {cartItems.length > 0 && (
@@ -2032,95 +2123,160 @@ export default function Home() {
               )}
             </button>
 
-            {/* Profile Icon: photo only, no name text */}
             {userEmail ? (
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setShowProfileMenu((prev) => !prev);
-                    setShowNotifModal(false);
-                  }}
-                  title="Profile Menu"
-                  aria-label="Profile Menu"
-                  className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-current/20 bg-black/25 opacity-95 transition hover:opacity-100"
-                >
-                  {profile.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="Profile" className="h-full w-full object-cover" />
-                  ) : (
-                    <User className="h-4 w-4" />
-                  )}
-                </button>
+              <>
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowNotifModal((prev) => !prev);
+                      setShowProfileMenu(false);
+                    }}
+                    title="Notifications"
+                    aria-label="Notifications"
+                    className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadNotifCount > 0 && (
+                      <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />
+                    )}
+                  </button>
 
-                {showProfileMenu && (
-                  <div className={`absolute right-0 top-10 z-40 w-60 rounded-xl border p-1.5 shadow-2xl ${theme.dropdownBg}`}>
-                    <div className="border-b border-current/10 px-3 py-2">
-                      <p className="truncate text-xs font-bold">{profile.displayName || userEmail}</p>
-                      <p className={`truncate text-[10px] ${theme.subtleText}`}>
-                        {userEmail} • {profile.provider}
-                      </p>
+                  {showNotifModal && (
+                    <div
+                      className={`absolute right-0 top-10 z-40 w-64 rounded-xl border p-3 shadow-2xl ${theme.dropdownBg}`}
+                    >
+                      <div className="flex items-center justify-between border-b border-current/10 pb-2">
+                        <span className="text-xs font-bold">Notifications</span>
+                        <button onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))} className={`text-[10px] font-semibold ${theme.accentText}`}>
+                          Mark read
+                        </button>
+                      </div>
+                      <div className="mt-2 space-y-1.5">
+                        {notifications.map((n) => (
+                          <p key={n.id} className={`rounded-lg bg-black/15 p-2 text-[11px] ${n.read ? theme.subtleText : ""}`}>
+                            {n.text}
+                          </p>
+                        ))}
+                      </div>
                     </div>
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        setPasswordStatus(null);
-                        setAccountModalTab("account");
-                      }}
-                      className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                  )}
+                </div>
+
+                {/* Profile icon: photo only, no name text */}
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowProfileMenu((prev) => !prev);
+                      setShowNotifModal(false);
+                    }}
+                    title="Profile Menu"
+                    aria-label="Profile Menu"
+                    className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-current/20 bg-black/25 opacity-95 transition hover:opacity-100"
+                  >
+                    {profile.avatarUrl ? (
+                      <img src={profile.avatarUrl} alt="Profile" className="h-full w-full object-cover" />
+                    ) : (
+                      <User className="h-4 w-4" />
+                    )}
+                  </button>
+
+                  {showProfileMenu && (
+                    <div
+                      className={`absolute right-0 top-10 z-40 w-56 rounded-xl border p-1.5 shadow-2xl ${theme.dropdownBg}`}
                     >
-                      <User className="h-3.5 w-3.5" />
-                      Manage Account
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        setShowPlansModal(true);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
-                    >
-                      <Crown className="h-3.5 w-3.5" />
-                      Manage Subscription
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        fetchOrders(userId, userEmail);
-                        setAccountModalTab("orders");
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
-                    >
-                      <Package className="h-3.5 w-3.5" />
-                      Orders
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        setShowPerksModal(true);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
-                    >
-                      <Bug className="h-3.5 w-3.5" />
-                      Bug Perks ({perkCredits} pts)
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        setAccountModalTab("privacy");
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
-                    >
-                      <Shield className="h-3.5 w-3.5" />
-                      Privacy Policy
-                    </button>
-                    <button
-                      onClick={handleLogout}
-                      className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-current/10 px-3 py-2 text-left text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      Logout
-                    </button>
-                  </div>
-                )}
-              </div>
+                      <div className="border-b border-current/10 px-3 py-2">
+                        <p className="truncate text-xs font-bold">{profile.displayName || userEmail}</p>
+                        <p className={`truncate text-[10px] ${theme.subtleText}`}>
+                          {userEmail} • {profile.provider}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          setPasswordStatus(null);
+                          setAccountModalTab("account");
+                        }}
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <User className="h-3.5 w-3.5" />
+                        Manage Account
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          setShowPlansModal(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <Crown className="h-3.5 w-3.5" />
+                        Manage Subscription
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          fetchOrders(userId, userEmail);
+                          setAccountModalTab("orders");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <Package className="h-3.5 w-3.5" />
+                        Orders
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          setAccountModalTab("settings");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <Settings className="h-3.5 w-3.5" />
+                        Settings
+                      </button>
+
+                      <Link
+                        href="/purchases"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <ShoppingCart className="h-3.5 w-3.5" />
+                        Purchases
+                      </Link>
+
+                      <button
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          setAccountModalTab("privacy");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <Shield className="h-3.5 w-3.5" />
+                        Privacy Policy
+                      </button>
+
+                      <Link
+                        href="/terms"
+                        onClick={() => setShowProfileMenu(false)}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Terms &amp; Conditions
+                      </Link>
+
+                      <button
+                        onClick={handleLogout}
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-current/10 px-3 py-2 text-left text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Logout
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 <Link href="/login?mode=login" className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold opacity-85 hover:opacity-100">
@@ -2140,6 +2296,8 @@ export default function Home() {
                 if (!requireAuth()) return;
                 router.push("/upload");
               }}
+              title="Upload"
+              aria-label="Upload"
               className={`flex items-center justify-center rounded-full p-2 text-xs font-bold transition ${theme.accentBg} ${theme.accentHover}`}
             >
               <Plus className="h-4 w-4" />
@@ -2180,7 +2338,7 @@ export default function Home() {
             Discover &amp; Sell Original <span className={theme.accentText}>Creative Work</span>
           </h1>
           <p className={`mx-auto mt-2.5 max-w-2xl text-sm sm:text-base ${theme.subtleText}`}>
-            Beats, lyrics, poetry, compositions, cover art, visualizers, and royalty-free packs—directly from creators.
+            Beats, lyrics, poetry, compositions, cover art, visualizers, and royalty-free packs—directly from creators with exclusive rights and collaboration options.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
@@ -2203,10 +2361,10 @@ export default function Home() {
                 if (!requireAuth()) return;
                 setSelectedCategory("Favorites");
               }}
-              className={`flex items-center gap-2 rounded-full border px-5 py-2 text-xs font-bold transition sm:text-sm ${
+              className={`group flex items-center gap-2 rounded-full border px-5 py-2 text-xs font-bold transition-all duration-300 sm:text-sm ${
                 selectedCategory === "Favorites"
-                  ? "border-rose-500 bg-rose-500 text-white"
-                  : "border-rose-500/50 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white"
+                  ? "scale-105 border-rose-500 bg-rose-500 text-white shadow-lg shadow-rose-500/35"
+                  : "border-rose-500/50 bg-rose-500/10 text-rose-400 hover:scale-105 hover:bg-rose-500 hover:text-white hover:shadow-lg hover:shadow-rose-500/25"
               }`}
             >
               <Heart className="h-4 w-4 fill-current" />
@@ -2233,33 +2391,71 @@ export default function Home() {
               <ArrowLeft className="h-4 w-4" />
               <span>Back</span>
             </button>
+
             <div className="flex items-center gap-1.5 rounded-full border border-current/15 p-1">
-              <button type="button" onClick={() => setCollectionLayout("list")} className={`rounded-full p-1.5 ${collectionLayout === "list" ? theme.accentBg : ""}`}>
+              <button type="button" onClick={() => setCollectionLayout("list")} title="Track List" className={`rounded-full p-1.5 ${collectionLayout === "list" ? theme.accentBg : ""}`}>
                 <List className="h-3.5 w-3.5" />
               </button>
-              <button type="button" onClick={() => setCollectionLayout("grid")} className={`rounded-full p-1.5 ${collectionLayout === "grid" ? theme.accentBg : ""}`}>
+              <button type="button" onClick={() => setCollectionLayout("grid")} title="Grid View" className={`rounded-full p-1.5 ${collectionLayout === "grid" ? theme.accentBg : ""}`}>
                 <LayoutGrid className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
           <div className={`rounded-2xl border p-5 sm:p-6 ${theme.cardBg} ${theme.cardBorder}`}>
-            <span className={`text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}>K Studio Collection</span>
-            <h1 className="mt-1 text-2xl font-extrabold sm:text-4xl">{discoveryView.title}</h1>
-            <p className={`mt-1 text-xs sm:text-sm ${theme.subtleText}`}>{collectionItems.length} items</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {PLAYLIST_STYLES.map((style) => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => setDiscoveryView({ title: discoveryView.title, style })}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${
-                    discoveryView.style === style ? `${theme.accentBg} border-transparent` : theme.buttonOutline
-                  }`}
-                >
-                  {style}
-                </button>
-              ))}
+            <div className="flex flex-col gap-6 md:flex-row md:items-center">
+              <div className="grid h-36 w-36 shrink-0 grid-cols-2 gap-1 overflow-hidden rounded-xl bg-black/30 p-1 sm:h-44 sm:w-44">
+                {collectionItems.slice(0, 4).map((it) =>
+                  it.thumbnail_url || it.file_url ? (
+                    <img key={it.id} src={it.thumbnail_url || it.file_url || ""} alt={it.title} className="h-full w-full rounded object-cover" />
+                  ) : (
+                    <div key={it.id} className="flex items-center justify-center rounded bg-black/40">
+                      <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
+                    </div>
+                  )
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}>K Studio Collection</span>
+                <h1 className="mt-1 text-2xl font-extrabold sm:text-4xl">{discoveryView.title}</h1>
+                <p className={`mt-2 text-xs sm:text-sm ${theme.subtleText}`}>{collectionItems.length} items • Curated for creators &amp; artists</p>
+
+                <div className="mt-4 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleSaveCollection(discoveryView.title)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+                      savedCollections.includes(discoveryView.title) ? "bg-emerald-500 text-white" : `${theme.accentBg} ${theme.accentHover}`
+                    }`}
+                  >
+                    <Bookmark className="h-3.5 w-3.5" />
+                    {savedCollections.includes(discoveryView.title) ? "Saved" : "Save Collection"}
+                  </button>
+                  <button type="button" onClick={() => shareCollection(discoveryView.title)} className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold ${theme.buttonOutline}`}>
+                    <Share2 className="h-3.5 w-3.5" />
+                    Share
+                  </button>
+                </div>
+
+                <div className="mt-5">
+                  <p className={`mb-2 text-[11px] font-bold uppercase tracking-wider ${theme.subtleText}`}>Playlist Style</p>
+                  <div className="flex flex-wrap gap-2">
+                    {PLAYLIST_STYLES.map((style) => (
+                      <button
+                        key={style}
+                        type="button"
+                        onClick={() => setDiscoveryView({ title: discoveryView.title, style })}
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                          discoveryView.style === style ? `${theme.accentBg} border-transparent` : theme.buttonOutline
+                        }`}
+                      >
+                        {style}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -2272,7 +2468,7 @@ export default function Home() {
               ) : (
                 <div className="space-y-2.5">
                   {collectionItems.map((item, idx) => (
-                    <div key={`row-${item.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${theme.cardBg} ${theme.cardBorder}`}>
+                    <div key={`col-list-${item.id}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${theme.cardBg} ${theme.cardBorder}`}>
                       <div className="flex min-w-0 items-center gap-3">
                         <span className={`w-5 text-xs font-bold ${theme.subtleText}`}>{idx + 1}</span>
                         <div className="min-w-0">
@@ -2297,17 +2493,20 @@ export default function Home() {
             </div>
 
             <aside className={`h-fit rounded-2xl border p-4 ${theme.cardBg} ${theme.cardBorder}`}>
-              <h2 className="text-sm font-extrabold">More Playlists</h2>
-              <div className="mt-3 space-y-2">
+              <h2 className="text-sm font-extrabold tracking-tight">More Playlists</h2>
+              <div className="mt-3.5 space-y-2.5">
                 {rotatedMorePlaylists.map((card) => (
                   <button
                     key={card.title}
                     type="button"
                     onClick={() => setDiscoveryView({ title: card.title, style: discoveryView.style })}
-                    className={`flex w-full items-center justify-between rounded-xl border p-2.5 text-left text-xs ${theme.buttonOutline}`}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition ${theme.buttonOutline}`}
                   >
-                    <span className="font-bold">{card.title}</span>
-                    <span className={`text-[10px] ${theme.subtleText}`}>{card.subtitle}</span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold">{card.title}</p>
+                      <p className={`truncate text-[10px] ${theme.subtleText}`}>{card.subtitle}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${theme.accentBg}`}>{creations.length}</span>
                   </button>
                 ))}
               </div>
@@ -2316,15 +2515,19 @@ export default function Home() {
         </section>
       )}
 
-      {/* Home Filter Row & Curated Sections */}
+      {/* Home Filter Row & Carousel Feed */}
       {!discoveryView && (
         <>
           <section className="mx-auto max-w-6xl px-4 pb-6 pt-3">
             <div className="relative flex flex-wrap items-center gap-4" data-dismiss-root>
               <span className={`text-xs font-bold ${theme.subtleText}`}>Filters:</span>
+
               {filterMenus.map((menu) => {
                 const isOpen = openFilter === menu.id;
-                const visibleOptions = menu.options.filter((opt) => opt.toLowerCase().includes(filterSearch.toLowerCase()));
+                const visibleOptions = menu.options.filter((opt) =>
+                  opt.toLowerCase().includes(filterSearch.toLowerCase())
+                );
+
                 return (
                   <div key={menu.id} className="relative">
                     <button
@@ -2333,13 +2536,15 @@ export default function Home() {
                         setOpenFilter(isOpen ? null : menu.id);
                         setFilterSearch("");
                       }}
-                      className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                      className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition ${
                         menu.selected.length > 0 ? theme.accentBg : "hover:bg-white/10"
                       }`}
                     >
                       <span>{menu.label}</span>
+                      {menu.selected.length > 0 && <span className="rounded-full bg-black/25 px-1.5 text-[10px]">{menu.selected.length}</span>}
                       <ChevronDown className="h-3.5 w-3.5" />
                     </button>
+
                     {isOpen && (
                       <div className={`absolute left-0 top-9 z-40 w-60 rounded-xl border p-2.5 shadow-2xl ${theme.dropdownBg}`}>
                         <input
@@ -2349,13 +2554,14 @@ export default function Home() {
                           placeholder={`Search ${menu.label}...`}
                           className={`mb-2 w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none ${theme.inputBg}`}
                         />
-                        <div className="max-h-56 space-y-1 overflow-y-auto">
+                        <div className="max-h-60 space-y-1 overflow-y-auto pr-1">
                           {visibleOptions.map((opt) => (
-                            <label key={opt} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-xs hover:bg-black/15">
+                            <label key={opt} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs hover:bg-black/15">
                               <input
                                 type="checkbox"
                                 checked={menu.selected.includes(opt)}
                                 onChange={() => toggleFilterOption(opt, menu.selected, menu.setter)}
+                                className="h-3.5 w-3.5 rounded accent-blue-500"
                               />
                               <span>{opt}</span>
                             </label>
@@ -2366,55 +2572,26 @@ export default function Home() {
                   </div>
                 );
               })}
-              {(activeFilterCount > 0 || searchQuery.trim() || selectedCategory !== "All") && (
+
+              {(activeFilterCount > 0 || searchQuery.trim()) && (
                 <button onClick={clearAllFilters} className="ml-auto text-xs font-semibold text-rose-500 hover:underline">
-                  Reset All
+                  Clear Filters
                 </button>
               )}
             </div>
           </section>
 
-          <section className="mx-auto max-w-6xl space-y-8 px-2 sm:px-4">
+          <section className="mx-auto max-w-6xl space-y-6 px-2 sm:px-4">
             {loading ? (
               <p className={`text-center text-sm ${theme.subtleText}`}>Loading creations...</p>
             ) : showCarouselMode ? (
               <div className="space-y-4">
-                <ItemRowCarousel
-                  title="Top Picks"
-                  items={topPicksItems}
-                  onSeeAll={() => setDiscoveryView({ title: "Top Picks", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "top")}
-                />
-                <ItemRowCarousel
-                  title="Trending"
-                  items={trendingItems}
-                  onSeeAll={() => setDiscoveryView({ title: "Trending", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "trend")}
-                />
-                <ItemRowCarousel
-                  title="Top 10 of the Week"
-                  items={top10WeeklyItems}
-                  onSeeAll={() => setDiscoveryView({ title: "Top 10 of the Week", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "wk10")}
-                />
-                <ItemRowCarousel
-                  title="Royalty-Free Stuff"
-                  items={royaltyFreeItems}
-                  onSeeAll={() => setDiscoveryView({ title: "Royalty-Free", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "rf")}
-                />
-                <ItemRowCarousel
-                  title="Recommended for You"
-                  items={recommendedItems}
-                  onSeeAll={() => setDiscoveryView({ title: "Recommended for You", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "rec")}
-                />
-                <ItemRowCarousel
-                  title="New"
-                  items={newItems}
-                  onSeeAll={() => setDiscoveryView({ title: "New", style: "Curated Mix" })}
-                  renderCard={(item) => renderItemCard(item, "new")}
-                />
+                <ItemRowCarousel title="Top Picks" items={topPicksItems} onSeeAll={() => setDiscoveryView({ title: "Top Picks", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "top")} />
+                <ItemRowCarousel title="Trending" items={trendingItems} onSeeAll={() => setDiscoveryView({ title: "Trending", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "trend")} />
+                <ItemRowCarousel title="Top 10 of the Week" items={top10WeeklyItems} onSeeAll={() => setDiscoveryView({ title: "Top 10 of the Week", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "wk10")} />
+                <ItemRowCarousel title="Royalty-Free" items={royaltyFreeItems} onSeeAll={() => setDiscoveryView({ title: "Royalty-Free", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "rf")} />
+                <ItemRowCarousel title="Recommended for You" items={recommendedItems} onSeeAll={() => setDiscoveryView({ title: "Recommended for You", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "rec")} />
+                <ItemRowCarousel title="New" items={newItems} onSeeAll={() => setDiscoveryView({ title: "New", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "new")} />
 
                 {/* Trending Artists */}
                 <div className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
@@ -2424,11 +2601,7 @@ export default function Home() {
                   </div>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {trendingArtists.map((artist, i) => (
-                      <Link
-                        key={artist.slug}
-                        href={`/artist/${encodeURIComponent(artist.slug)}`}
-                        className={`rounded-xl border p-3 transition ${theme.buttonOutline}`}
-                      >
+                      <Link key={artist.slug} href={`/artist/${encodeURIComponent(artist.slug)}`} className={`rounded-xl border p-3 transition ${theme.buttonOutline}`}>
                         <p className={`text-[10px] font-bold ${theme.accentText}`}>#{i + 1} Trending</p>
                         <p className="mt-0.5 truncate text-sm font-bold">{artist.name}</p>
                         <p className={`text-[11px] ${theme.subtleText}`}>{artist.count} uploads</p>
@@ -2440,19 +2613,18 @@ export default function Home() {
                 {/* Best Collaborators Got Funding */}
                 <div className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-base font-extrabold sm:text-lg">Best Collaborators — Funded Projects</h2>
-                    <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
-                      Creator Grants
-                    </span>
+                    <h2 className="flex items-center gap-2 text-base font-extrabold sm:text-lg">
+                      <Trophy className={`h-4 w-4 ${theme.accentText}`} />
+                      <span>Best Collaborators — Funded Projects</span>
+                    </h2>
+                    <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">Creator Grants</span>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {FUNDED_COLLABS.map((proj) => (
                       <div key={proj.id} className={`rounded-xl border p-3.5 ${theme.buttonOutline}`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={`text-[11px] font-bold ${theme.accentText}`}>{proj.duo}</span>
-                          <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
-                            {proj.grant}
-                          </span>
+                          <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">{proj.grant}</span>
                         </div>
                         <p className="mt-1.5 text-sm font-bold">{proj.title}</p>
                         <p className={`mt-1 text-xs ${theme.subtleText}`}>{proj.summary}</p>
@@ -2463,10 +2635,12 @@ export default function Home() {
               </div>
             ) : filteredCreations.length === 0 ? (
               <div className={`rounded-2xl border p-10 text-center ${theme.cardBg} ${theme.cardBorder}`}>
-                <p className={theme.subtleText}>No creations match your current filters.</p>
+                <p className={theme.subtleText}>
+                  {selectedCategory === "Favorites" ? "No favorites yet. Click the heart icon on any item to save it here." : "No creations match your current filters."}
+                </p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 sm:gap-3 lg:gap-4">
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 sm:gap-3 lg:gap-4">
                 {filteredCreations.map((item) => renderItemCard(item, "feed"))}
               </div>
             )}
@@ -2476,42 +2650,89 @@ export default function Home() {
 
       {/* Footer */}
       <footer className={`mt-16 border-t ${theme.navBg}`}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-xs">
-          <p className={theme.subtleText}>© 2026 K Studio. All rights reserved.</p>
-          <div className="flex flex-wrap gap-4">
-            <button onClick={() => setShowPlansModal(true)} className="hover:underline">Subscription Plans</button>
-            <button onClick={() => setShowPerksModal(true)} className="hover:underline">Bug &amp; Upgrade Perks</button>
-            <button onClick={() => setAccountModalTab("privacy")} className="hover:underline">Privacy Policy</button>
-            <Link href="/terms" className="hover:underline">Terms</Link>
+        <div className="mx-auto max-w-6xl px-4 py-12">
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="lg:col-span-1">
+              <div className="flex items-center gap-2 text-xl font-bold">
+                <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
+                <span>K Studio</span>
+              </div>
+              <p className={`mt-3 text-xs leading-relaxed ${theme.subtleText}`}>
+                A modern marketplace for original beats, lyrics, poetry, compositions, cover art, and visualizers.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireAuth()) return;
+                  router.push("/upload");
+                }}
+                className={`mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition ${theme.accentBg} ${theme.accentHover}`}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Start Selling
+              </button>
+            </div>
+
+            <div>
+              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider">Company</h4>
+              <ul className={`space-y-2 text-xs ${theme.subtleText}`}>
+                <li><Link href="/terms" className="hover:underline">Terms &amp; Conditions</Link></li>
+                <li><button onClick={() => setAccountModalTab("privacy")} className="hover:underline">Privacy Policy</button></li>
+                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">Refund Policy</button></li>
+                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">Contact Us</button></li>
+                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">About Us</button></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider">Support</h4>
+              <ul className={`space-y-2 text-xs ${theme.subtleText}`}>
+                <li><Link href="/login?mode=signup" className="hover:underline">Sign Up</Link></li>
+                <li><Link href="/login?mode=login" className="hover:underline">Log In</Link></li>
+                <li><button type="button" onClick={() => { if (!requireAuth()) return; router.push("/upload"); }} className="hover:underline">Start Selling</button></li>
+                <li><button onClick={() => setShowPlansModal(true)} className="hover:underline">Subscription Plans</button></li>
+                <li><button onClick={() => setShowPerksModal(true)} className="hover:underline">Bug &amp; Upgrade Perks</button></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider">Explore</h4>
+              <ul className={`space-y-2 text-xs ${theme.subtleText}`}>
+                <li><button onClick={() => { setDiscoveryView(null); setSelectedCategory("Royalty-Free"); }} className="hover:underline">Royalty-Free</button></li>
+                <li><button onClick={() => { setDiscoveryView(null); setSelectedCategory("Composition"); }} className="hover:underline">Compositions</button></li>
+                <li><button onClick={() => { setDiscoveryView({ title: "Top 10 of the Week", style: "Curated Mix" }); }} className="hover:underline">Top 10 of the Week</button></li>
+                <li><button onClick={() => { setDiscoveryView({ title: "Trending", style: "Curated Mix" }); }} className="hover:underline">Trending Creations</button></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="mb-3 text-xs font-bold uppercase tracking-wider">Accepted Payments</h4>
+              <div className="grid grid-cols-3 gap-2 text-[10px] font-bold">
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><Smartphone className="h-3.5 w-3.5 text-emerald-400" />UPI</span>
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><CreditCard className="h-3.5 w-3.5 text-sky-400" />VISA</span>
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><CreditCard className="h-3.5 w-3.5 text-rose-400" />MC</span>
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><CreditCard className="h-3.5 w-3.5 text-orange-400" />RuPay</span>
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><QrCode className="h-3.5 w-3.5 text-amber-400" />QR Pay</span>
+                <span className="flex flex-col items-center justify-center gap-1 rounded-lg border border-current/15 bg-black/15 p-2"><Building2 className="h-3.5 w-3.5 text-indigo-400" />Bank</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-current/10 pt-6 sm:flex-row">
+            <p className={`text-xs ${theme.subtleText}`}>© 2026 K Studio. All rights reserved.</p>
           </div>
         </div>
       </footer>
 
-      {/* Help Modal */}
-      {showHelpModal && (
-        <div onClick={() => setShowHelpModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 ${theme.dropdownBg}`}>
-            <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <h3 className="text-lg font-bold">K Studio Help</h3>
-              <button onClick={() => setShowHelpModal(false)}><X className="h-5 w-5" /></button>
-            </div>
-            <div className={`mt-4 space-y-2.5 text-xs ${theme.subtleText}`}>
-              <p>• Click any artist name to open their full catalog &amp; playlist.</p>
-              <p>• Use <strong>Compose</strong> on Lyrics or Poetry to pitch a composition.</p>
-              <p>• Report bugs or suggest upgrades in <strong>Bug Perks</strong> to earn credits.</p>
-              <p>• Manage your profile, password, subscription, and orders from the profile icon.</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Manage Account / Orders / Privacy Modal */}
+      {/* Profile Account / Orders / Settings / Privacy Modal */}
       {accountModalTab && (
         <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 ${theme.dropdownBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <h3 className="text-lg font-bold">
-                {accountModalTab === "account"
+                {accountModalTab === "settings"
+                  ? "Settings"
+                  : accountModalTab === "account"
                   ? "Manage Account"
                   : accountModalTab === "orders"
                   ? "Orders"
@@ -2520,38 +2741,25 @@ export default function Home() {
               <button onClick={() => setAccountModalTab(null)}><X className="h-5 w-5" /></button>
             </div>
 
-            {accountModalTab === "account" ? (
+            {accountModalTab === "settings" && (
+              <div className="mt-4 space-y-3 text-sm">
+                <div className="rounded-xl border border-current/10 bg-black/15 p-3">
+                  <p className="font-bold">Playback Mode</p>
+                  <p className={`mt-1 text-xs ${theme.subtleText}`}>
+                    Active mode: {playMode === "order" ? "In Order" : playMode === "repeat" ? "Loop Track" : "Shuffle"}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {accountModalTab === "account" && (
               <div className="mt-4 space-y-5 text-sm">
                 <form onSubmit={handleSaveProfile} className="space-y-3">
-                  <p className={`text-xs ${theme.subtleText}`}>
-                    Synced from {profile.provider} ({userEmail || "Guest"})
-                  </p>
-                  <input
-                    type="text"
-                    value={editDisplayName}
-                    onChange={(e) => setEditDisplayName(e.target.value)}
-                    placeholder="Display / Artist Name"
-                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                  />
-                  <input
-                    type="url"
-                    value={editAvatarUrl}
-                    onChange={(e) => setEditAvatarUrl(e.target.value)}
-                    placeholder="Avatar URL (auto-fetched from Google/Facebook)"
-                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                  />
-                  <textarea
-                    rows={3}
-                    value={editBio}
-                    onChange={(e) => setEditBio(e.target.value)}
-                    placeholder="Short bio..."
-                    className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`}
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className={`w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg} ${theme.accentHover}`}
-                  >
+                  <p className={`text-xs ${theme.subtleText}`}>Synced from {profile.provider} ({userEmail || "Guest"})</p>
+                  <input type="text" value={editDisplayName} onChange={(e) => setEditDisplayName(e.target.value)} placeholder="Display / Artist Name" className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`} />
+                  <input type="url" value={editAvatarUrl} onChange={(e) => setEditAvatarUrl(e.target.value)} placeholder="Avatar URL (auto-fetched from Google/Facebook)" className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`} />
+                  <textarea rows={3} value={editBio} onChange={(e) => setEditBio(e.target.value)} placeholder="Short bio..." className={`w-full rounded-xl border px-3.5 py-2 text-sm outline-none ${theme.inputBg}`} />
+                  <button type="submit" disabled={savingProfile} className={`w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg} ${theme.accentHover}`}>
                     {savingProfile ? "Saving..." : "Save Profile Changes"}
                   </button>
                 </form>
@@ -2561,35 +2769,21 @@ export default function Home() {
                     <KeyRound className={`h-3.5 w-3.5 ${theme.accentText}`} />
                     <span>Change Password</span>
                   </div>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="New password (min 6 chars)"
-                    className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
-                  />
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm new password"
-                    className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
-                  />
+                  <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password (min 6 chars)" className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
+                  <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
                   {passwordStatus && (
                     <p className={`text-xs ${passwordStatus.includes("successfully") ? "text-emerald-400" : "text-rose-400"}`}>
                       {passwordStatus}
                     </p>
                   )}
-                  <button
-                    type="submit"
-                    disabled={updatingPassword}
-                    className={`w-full rounded-xl border py-2 text-xs font-bold ${theme.buttonOutline}`}
-                  >
+                  <button type="submit" disabled={updatingPassword} className={`w-full rounded-xl border py-2 text-xs font-bold ${theme.buttonOutline}`}>
                     {updatingPassword ? "Updating..." : "Update Password"}
                   </button>
                 </form>
               </div>
-            ) : accountModalTab === "orders" ? (
+            )}
+
+            {accountModalTab === "orders" && (
               <div className="mt-4 space-y-2.5">
                 {loadingOrders ? (
                   <p className={`py-6 text-center text-xs ${theme.subtleText}`}>Loading orders...</p>
@@ -2600,19 +2794,19 @@ export default function Home() {
                     <div key={ord.id} className={`flex items-center justify-between rounded-xl border p-3 text-xs ${theme.buttonOutline}`}>
                       <div>
                         <p className="font-bold">{ord.type.replace("_", " ")}</p>
-                        <p className={`text-[10px] ${theme.subtleText}`}>
-                          {new Date(ord.created_at).toLocaleDateString("en-IN")} • {ord.status}
-                        </p>
+                        <p className={`text-[10px] ${theme.subtleText}`}>{new Date(ord.created_at).toLocaleDateString("en-IN")} • {ord.status}</p>
                       </div>
                       <span className={`font-extrabold ${theme.accentText}`}>₹{Number(ord.amount || 0).toLocaleString("en-IN")}</span>
                     </div>
                   ))
                 )}
               </div>
-            ) : (
-              <div className={`mt-4 space-y-2 text-xs ${theme.subtleText}`}>
-                <p>OAuth profile fields (name/avatar) are fetched only to personalize your creator account and can be edited anytime in Manage Account.</p>
-                <p>DMs support blocking, reporting, and rate limits to reduce spam.</p>
+            )}
+
+            {accountModalTab === "privacy" && (
+              <div className={`mt-4 space-y-2.5 text-xs leading-relaxed ${theme.subtleText}`}>
+                <p>K Studio uses your email and authentication session strictly to manage creator uploads, licensing orders, collaborations, and favorites.</p>
+                <p>OAuth profile fields (name/avatar) are fetched only to personalize your account and can be edited anytime.</p>
               </div>
             )}
           </div>
@@ -2637,17 +2831,13 @@ export default function Home() {
                     </div>
                     <p className={`mt-2 text-xl font-extrabold ${theme.accentText}`}>{plan.price}</p>
                     <ul className={`mt-3 space-y-1.5 text-xs ${theme.subtleText}`}>
-                      {plan.perks.map((p) => (
-                        <li key={p}>• {p}</li>
-                      ))}
+                      {plan.perks.map((p) => <li key={p}>• {p}</li>)}
                     </ul>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSelectPlan(plan.id, plan.name)}
-                    className={`mt-4 w-full rounded-xl py-2 text-xs font-bold ${
-                      activePlanId === plan.id ? "bg-emerald-500 text-white" : `${theme.accentBg} ${theme.accentHover}`
-                    }`}
+                    className={`mt-4 w-full rounded-xl py-2 text-xs font-bold ${activePlanId === plan.id ? "bg-emerald-500 text-white" : `${theme.accentBg} ${theme.accentHover}`}`}
                   >
                     {activePlanId === plan.id ? "Active Plan" : "Choose Plan"}
                   </button>
@@ -2669,25 +2859,12 @@ export default function Home() {
               </div>
               <button onClick={() => setShowDmDrawer(false)}><X className="h-5 w-5" /></button>
             </div>
-
             <div className="mt-3 flex gap-2">
-              <input
-                type="text"
-                value={dmRecipient}
-                onChange={(e) => setDmRecipient(e.target.value)}
-                placeholder="Artist email or handle..."
-                className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${theme.inputBg}`}
-              />
-              <button type="button" onClick={handleBlockRecipient} title="Block/Unblock" className={`rounded-xl border px-2.5 ${theme.buttonOutline}`}>
-                <Ban className="h-4 w-4 text-rose-400" />
-              </button>
-              <button type="button" onClick={handleReportRecipient} title="Report" className={`rounded-xl border px-2.5 ${theme.buttonOutline}`}>
-                <Flag className="h-4 w-4 text-amber-400" />
-              </button>
+              <input type="text" value={dmRecipient} onChange={(e) => setDmRecipient(e.target.value)} placeholder="Artist email or handle..." className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${theme.inputBg}`} />
+              <button type="button" onClick={handleBlockRecipient} title="Block/Unblock" className={`rounded-xl border px-2.5 ${theme.buttonOutline}`}><Ban className="h-4 w-4 text-rose-400" /></button>
+              <button type="button" onClick={handleReportRecipient} title="Report" className={`rounded-xl border px-2.5 ${theme.buttonOutline}`}><Flag className="h-4 w-4 text-amber-400" /></button>
             </div>
-
             {dmNotice && <p className="mt-2 text-xs text-amber-300">{dmNotice}</p>}
-
             <div className="my-3 flex-1 space-y-2 overflow-y-auto rounded-xl border border-current/10 bg-black/20 p-3">
               {dmMessages.length === 0 ? (
                 <p className={`text-center text-xs ${theme.subtleText}`}>Start a safe conversation with a creator.</p>
@@ -2700,18 +2877,9 @@ export default function Home() {
                 ))
               )}
             </div>
-
             <form onSubmit={handleSendDm} className="flex gap-2">
-              <input
-                type="text"
-                value={dmDraft}
-                onChange={(e) => setDmDraft(e.target.value)}
-                placeholder="Write a message..."
-                className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${theme.inputBg}`}
-              />
-              <button type="submit" className={`rounded-xl px-4 py-2 text-xs font-bold ${theme.accentBg}`}>
-                Send
-              </button>
+              <input type="text" value={dmDraft} onChange={(e) => setDmDraft(e.target.value)} placeholder="Write a message..." className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${theme.inputBg}`} />
+              <button type="submit" className={`rounded-xl px-4 py-2 text-xs font-bold ${theme.accentBg}`}>Send</button>
             </form>
           </div>
         </div>
@@ -2730,29 +2898,11 @@ export default function Home() {
             </div>
             <form onSubmit={handleBugPerkSubmit} className="mt-4 space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setReportType("bug")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "bug" ? theme.accentBg : theme.buttonOutline}`}>
-                  Report Bug
-                </button>
-                <button type="button" onClick={() => setReportType("upgrade")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "upgrade" ? theme.accentBg : theme.buttonOutline}`}>
-                  Suggest Upgrade
-                </button>
+                <button type="button" onClick={() => setReportType("bug")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "bug" ? theme.accentBg : theme.buttonOutline}`}>Report Bug</button>
+                <button type="button" onClick={() => setReportType("upgrade")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "upgrade" ? theme.accentBg : theme.buttonOutline}`}>Suggest Upgrade</button>
               </div>
-              <input
-                type="text"
-                required
-                value={reportTitle}
-                onChange={(e) => setReportTitle(e.target.value)}
-                placeholder="Short summary..."
-                className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
-              />
-              <textarea
-                rows={3}
-                required
-                value={reportDetails}
-                onChange={(e) => setReportDetails(e.target.value)}
-                placeholder="Steps to reproduce or upgrade idea..."
-                className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`}
-              />
+              <input type="text" required value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="Short summary..." className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
+              <textarea rows={3} required value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} placeholder="Steps to reproduce or upgrade idea..." className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
               <button type="submit" disabled={submittingReport} className={`w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg}`}>
                 {submittingReport ? "Submitting..." : "Submit & Claim +25 Credits"}
               </button>
@@ -2761,66 +2911,29 @@ export default function Home() {
         </div>
       )}
 
-      {/* Existing Readers, Modals & Sticky Player */}
-      {readItem && (
-        <div className={`fixed inset-0 z-50 flex flex-col ${theme.bg}`}>
-          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4 ${theme.navBg}`}>
-            <div>
-              <h2 className="text-xl font-extrabold">{readItem.title}</h2>
-              <p className={`text-xs font-semibold ${theme.accentText}`}>
-                {readItem.category} • {getArtistDisplayName(readItem)}
-              </p>
+      {/* Help Center Modal */}
+      {showHelpModal && (
+        <div onClick={() => setShowHelpModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 ${theme.dropdownBg}`}>
+            <div className="flex items-center justify-between border-b border-current/10 pb-3">
+              <h3 className="text-lg font-bold">Help &amp; Support</h3>
+              <button onClick={() => setShowHelpModal(false)}><X className="h-5 w-5" /></button>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  const target = readItem;
-                  setReadItem(null);
-                  openCollabModal(target, "pitch");
-                }}
-                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold ${theme.accentBg}`}
-              >
-                <Music className="h-4 w-4" />
-                Compose
-              </button>
-              <button onClick={() => setReadItem(null)} className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold ${theme.buttonOutline}`}>
-                <X className="h-4 w-4" />
-                Close
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto px-6 py-8 sm:px-12">
-            <div className="mx-auto max-w-3xl whitespace-pre-wrap text-base leading-relaxed sm:text-lg">
-              {readItem.lyrics_text || "No preview text available."}
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="rounded-xl border border-current/10 bg-black/15 p-3">
+                <p className="font-bold">How do licenses work?</p>
+                <p className={`mt-1 text-xs ${theme.subtleText}`}>Click Buy on any creation to compare WAV, WAV + Stems, and Exclusive rights before checkout.</p>
+              </div>
+              <div className="rounded-xl border border-current/10 bg-black/15 p-3">
+                <p className="font-bold">How do collaborations &amp; compose work?</p>
+                <p className={`mt-1 text-xs ${theme.subtleText}`}>Click Compose on Lyrics/Poetry or Collab on any track to send a pitch directly.</p>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {viewImageItem && (
-        <div onClick={() => setViewImageItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white">
-            <h2 className="text-lg font-extrabold">{viewImageItem.title}</h2>
-            <button onClick={() => setViewImageItem(null)} className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold">Close</button>
-          </div>
-          <div className="flex flex-1 items-center justify-center p-6">
-            {viewImageItem.file_url && <img src={viewImageItem.file_url} alt={viewImageItem.title} className="max-h-[82vh] rounded-xl object-contain" />}
-          </div>
-        </div>
-      )}
-
-      {watchVideoItem && (
-        <div onClick={() => setWatchVideoItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white">
-            <h2 className="text-lg font-extrabold">{watchVideoItem.title}</h2>
-            <button onClick={() => setWatchVideoItem(null)} className="rounded-full border border-white/20 px-4 py-2 text-xs font-bold">Close</button>
-          </div>
-          <div className="flex flex-1 items-center justify-center p-4">
-            {watchVideoItem.file_url && <video src={watchVideoItem.file_url} controls autoPlay className="max-h-[82vh] rounded-xl bg-black" />}
-          </div>
-        </div>
-      )}
-
+      {/* Sticky Bottom Music Player */}
       {currentTrack && (
         <div className={`fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur-lg ${theme.playerBg}`}>
           <input
@@ -2835,62 +2948,76 @@ export default function Home() {
             }}
             className="block h-1 w-full cursor-pointer accent-blue-500"
           />
+
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">{currentTrack.title}</p>
-              <p className={`text-[11px] ${theme.subtleText}`}>{getArtistDisplayName(currentTrack)}</p>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-black/30">
+                {currentTrack.thumbnail_url ? (
+                  <img src={currentTrack.thumbnail_url} alt={currentTrack.title} className="h-full w-full object-cover" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center"><Music className={`h-5 w-5 ${theme.accentText}`} /></div>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{currentTrack.title}</p>
+                <p className={`text-[11px] ${theme.subtleText}`}>
+                  {currentTrack.bpm ? `${currentTrack.bpm} BPM • ` : ""}▶ {playCounts[currentTrack.id] || 1} plays
+                </p>
+              </div>
+              <button onClick={() => toggleLike(currentTrack)} className="hidden sm:block">
+                <Heart className={`h-4 w-4 ${likedIds.includes(currentTrack.id) ? "fill-rose-500 text-rose-500" : theme.subtleText}`} />
+              </button>
             </div>
+
             <div className="flex items-center gap-3">
-              <button onClick={playPrev}><SkipBack className="h-4 w-4" /></button>
-              <button onClick={() => playTrack(currentTrack)} className={`flex h-10 w-10 items-center justify-center rounded-full ${theme.accentBg}`}>
-                {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+              <button onClick={cyclePlayMode} className={`rounded-lg border p-1.5 text-xs ${theme.buttonOutline}`}>
+                {playMode === "order" && <ListOrdered className="h-4 w-4" />}
+                {playMode === "repeat" && <Repeat className={`h-4 w-4 ${theme.accentText}`} />}
+                {playMode === "shuffle" && <Shuffle className={`h-4 w-4 ${theme.accentText}`} />}
               </button>
-              <button onClick={playNext}><SkipForward className="h-4 w-4" /></button>
-              <button onClick={cyclePlayMode} title={`Mode: ${playMode}`} className="opacity-80 hover:opacity-100">
-                <Repeat className={`h-4 w-4 ${playMode !== "order" ? theme.accentText : ""}`} />
+              <button onClick={playPrev} title="Previous"><SkipBack className="h-4 w-4" /></button>
+              <button onClick={() => playTrack(currentTrack)} className={`flex h-10 w-10 items-center justify-center rounded-full shadow-lg ${theme.accentBg} ${theme.accentHover}`}>
+                {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 pl-0.5" />}
               </button>
+              <button onClick={playNext} title="Next"><SkipForward className="h-4 w-4" /></button>
+              <span className={`hidden text-xs md:inline ${theme.subtleText}`}>{formatTime(currentTime)} / {formatTime(duration)}</span>
             </div>
-            <button onClick={() => openOrderModal(currentTrack)} className={`rounded-full px-4 py-2 text-xs font-extrabold ${theme.accentBg}`}>
-              ₹{currentTrack.price}
-            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-2 lg:flex">
+                <button onClick={toggleMute}>{isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                <input type="range" min={0} max={1} step={0.05} value={isMuted ? 0 : volume} onChange={(e) => handleVolumeChange(Number(e.target.value))} className="h-1 w-20 cursor-pointer accent-blue-500" />
+              </div>
+              <button onClick={() => openOrderModal(currentTrack)} className={`rounded-full px-4 py-2 text-xs font-extrabold ${theme.accentBg}`}>₹{currentTrack.price}</button>
+            </div>
           </div>
         </div>
       )}
 
+      {/* Cart, License, Collab, Readers & Edit Modals */}
       {showCartModal && (
         <div onClick={() => setShowCartModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-2xl border p-6 ${theme.dropdownBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <h3 className="text-lg font-bold">Your Cart ({cartItems.length})</h3>
+              <div><h3 className="text-lg font-bold">Your Cart ({cartItems.length})</h3><p className={`text-xs ${theme.subtleText}`}>Review your selected items before checkout</p></div>
               <button onClick={() => setShowCartModal(false)}><X className="h-5 w-5" /></button>
             </div>
-            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto">
-              {cartItems.map((it) => (
-                <div key={it.id} className="flex items-center justify-between rounded-xl border border-current/10 p-3 text-xs">
-                  <span className="font-bold">{it.title}</span>
-                  <div className="flex items-center gap-3">
-                    <span>₹{it.price}</span>
-                    <button onClick={() => removeFromCart(it.id)} className="text-rose-500"><Trash2 className="h-4 w-4" /></button>
+            <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
+              {cartItems.length === 0 ? (
+                <p className={`py-6 text-center text-sm ${theme.subtleText}`}>Your cart is currently empty.</p>
+              ) : (
+                cartItems.map((it) => (
+                  <div key={it.id} className="flex items-center gap-3 rounded-xl border border-current/10 bg-black/15 p-3">
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{it.title}</p><p className={`text-[11px] ${theme.subtleText}`}>{it.category} • {it.rights}</p></div>
+                    <div className="flex items-center gap-3"><span className={`text-sm font-extrabold ${theme.accentText}`}>₹{it.price.toLocaleString("en-IN")}</span><button onClick={() => removeFromCart(it.id)} className="text-rose-500"><Trash2 className="h-4 w-4" /></button></div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
             {cartItems.length > 0 && (
-              <div className="mt-4 border-t border-current/10 pt-3">
-                <div className="flex justify-between text-sm font-extrabold">
-                  <span>Total</span>
-                  <span>₹{cartTotal.toLocaleString("en-IN")}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    const first = cartItems[0];
-                    setShowCartModal(false);
-                    openOrderModal(first);
-                  }}
-                  className={`mt-3 w-full rounded-xl py-2.5 text-xs font-bold ${theme.accentBg}`}
-                >
-                  Proceed to Checkout
-                </button>
+              <div className="mt-5 space-y-2 border-t border-current/10 pt-4">
+                <div className="flex justify-between pt-1 text-base font-extrabold"><span>Total</span><span className={theme.accentText}>₹{cartTotal.toLocaleString("en-IN")}</span></div>
+                <button onClick={() => { const first = cartItems[0]; setShowCartModal(false); openOrderModal(first); }} className={`mt-2 w-full rounded-xl py-3 text-sm font-bold ${theme.accentBg} ${theme.accentHover}`}>Proceed to Checkout</button>
               </div>
             )}
           </div>
@@ -2899,59 +3026,59 @@ export default function Home() {
 
       {activeItem && activeChosenTier && (
         <div onClick={() => setActiveItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-zinc-100">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-              <div>
-                <h3 className="text-base font-extrabold uppercase">{activeItem.title}</h3>
-                <p className="text-xs text-amber-400">{activeItem.category}</p>
-              </div>
+          <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 p-5">
+              <div><h3 className="text-base font-extrabold uppercase">{activeItem.title}</h3><p className="text-xs text-amber-400">{activeItem.category}</p></div>
               <button onClick={() => setActiveItem(null)}><X className="h-5 w-5" /></button>
             </div>
             {checkoutStep === "license" ? (
-              <div className="mt-4 space-y-4">
+              <div className="p-5 sm:p-6">
+                <p className="mb-3 text-sm font-semibold">Choose your license</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {activeTiers.map((tier) => (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      onClick={() => setSelectedTier(tier.id)}
-                      className={`rounded-xl border p-4 text-left ${selectedTier === tier.id ? "border-amber-400 bg-amber-500/20" : "border-zinc-800 bg-zinc-900"}`}
-                    >
+                    <button key={tier.id} type="button" onClick={() => setSelectedTier(tier.id)} className={`relative rounded-xl border p-4 text-left ${selectedTier === tier.id ? "border-amber-400 bg-amber-500/20" : "border-zinc-800 bg-zinc-900"}`}>
+                      {tier.badge && <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-black">★ {tier.badge}</span>}
                       <p className="text-xs font-semibold">{tier.name}</p>
                       <p className="mt-2 text-lg font-extrabold">₹{tier.price.toLocaleString("en-IN")}</p>
+                      <p className="mt-1 text-[11px] text-zinc-400">{tier.desc}</p>
                     </button>
                   ))}
                 </div>
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => addToCart(activeItem)} className="rounded-xl border border-zinc-700 px-4 py-2 text-xs font-semibold">Add to Cart</button>
-                  <button onClick={() => setCheckoutStep("payment")} className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-zinc-950">Buy Now</button>
+                <div className="mt-5 grid gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4 text-center sm:grid-cols-3">
+                  <div><Disc3 className="mx-auto mb-1 h-5 w-5 text-zinc-400" /><p className="text-xs font-bold">{activeChosenTier.fileFormat}</p></div>
+                  <div><Radio className="mx-auto mb-1 h-5 w-5 text-amber-400" /><p className="text-xs font-bold">{activeChosenTier.usageRights}</p></div>
+                  <div><Mic className="mx-auto mb-1 h-5 w-5 text-zinc-400" /><p className="text-xs font-bold">{activeChosenTier.masterRecordings}</p></div>
+                </div>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+                  <p className="text-xl font-extrabold text-amber-400">₹{activeChosenTier.price.toLocaleString("en-IN")}</p>
+                  <div className="flex gap-2">
+                    <button onClick={() => addToCart(activeItem)} className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-semibold">Add to Cart</button>
+                    <button onClick={() => setCheckoutStep("payment")} className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-extrabold text-zinc-950">Buy Now</button>
+                  </div>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleOrderSubmit} className="mt-4 space-y-4">
-                <button type="button" onClick={() => setCheckoutStep("license")} className="text-xs text-amber-400 hover:underline">← Back</button>
-                <input type="email" required value={buyerEmailInput} onChange={(e) => setBuyerEmailInput(e.target.value)} placeholder="buyer@example.com" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
-                <div className="grid grid-cols-4 gap-2 text-xs">
+              <form onSubmit={handleOrderSubmit} className="space-y-4 p-6">
+                <button type="button" onClick={() => setCheckoutStep("license")} className="text-xs font-semibold text-amber-400 hover:underline">← Back to License Selection</button>
+                <input type="email" required value={buyerEmailInput} onChange={(e) => setBuyerEmailInput(e.target.value)} placeholder="buyer@example.com" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm outline-none focus:border-amber-400" />
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                   {(["qr", "upi", "card", "netbanking"] as PaymentMethod[]).map((m) => (
-                    <button key={m} type="button" onClick={() => setPaymentMethod(m)} className={`rounded-xl border py-2 font-bold uppercase ${paymentMethod === m ? "border-amber-400 bg-amber-400/20 text-amber-300" : "border-zinc-700 bg-zinc-900"}`}>
-                      {m}
+                    <button key={m} type="button" onClick={() => setPaymentMethod(m)} className={`rounded-xl border py-2.5 font-bold uppercase transition ${paymentMethod === m ? "border-amber-400 bg-amber-400/20 text-amber-300" : "border-zinc-700 bg-zinc-900 text-zinc-300"}`}>
+                      {m === "qr" ? "QR Code" : m === "upi" ? "UPI ID" : m === "card" ? "Card" : "Bank"}
                     </button>
                   ))}
                 </div>
                 {paymentMethod === "qr" && (
-                  <div className="rounded-xl bg-white p-4 text-center text-zinc-900">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=kstudio@upi&pn=K%20Studio&am=${activeChosenTier.price}&cu=INR`)}`}
-                      alt="UPI QR Code"
-                      className="mx-auto h-36 w-36 rounded-lg"
-                    />
+                  <div className="rounded-xl border border-zinc-800 bg-white p-4 text-center text-zinc-900">
+                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=kstudio@upi&pn=K%20Studio&am=${activeChosenTier.price}&cu=INR`)}`} alt="UPI QR Code" className="mx-auto h-36 w-36 rounded-lg" />
+                    <p className="mt-2 text-xs font-bold">Scan with GPay, PhonePe, or Paytm</p>
                   </div>
                 )}
                 {paymentMethod === "upi" && (
-                  <input type="text" required value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="yourname@upi" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
+                  <input type="text" required value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="Enter your UPI ID (e.g., yourname@upi)" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm outline-none focus:border-amber-400" />
                 )}
-                {orderError && <p className="text-xs text-rose-400">{orderError}</p>}
-                <button type="submit" disabled={submittingOrder} className="w-full rounded-xl bg-amber-400 py-3 text-sm font-bold text-zinc-950">
+                {orderError && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-400">{orderError}</p>}
+                <button type="submit" disabled={submittingOrder} className="w-full rounded-xl bg-amber-400 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-300">
                   {submittingOrder ? "Processing..." : `Confirm Order (₹${activeChosenTier.price.toLocaleString("en-IN")})`}
                 </button>
               </form>
@@ -2962,67 +3089,95 @@ export default function Home() {
 
       {collabItem && (
         <div onClick={() => setCollabItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-zinc-100">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">{collabMode === "pitch" ? `Compose: ${collabItem.title}` : `Connect: ${collabItem.title}`}</h3>
-              <button onClick={() => setCollabItem(null)}><X className="h-5 w-5" /></button>
+          <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-zinc-100">
+            <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Connect: {collabItem.title}</h3><button onClick={() => setCollabItem(null)}><X className="h-5 w-5" /></button></div>
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-zinc-900 p-1">
+              <button onClick={() => setCollabMode("collab")} className={`rounded-lg py-2 text-xs font-bold ${collabMode === "collab" ? "bg-amber-400 text-zinc-950" : "text-zinc-400"}`}>Ask for Collab</button>
+              <button onClick={() => setCollabMode("pitch")} className={`rounded-lg py-2 text-xs font-bold ${collabMode === "pitch" ? "bg-amber-400 text-zinc-950" : "text-zinc-400"}`}>Pitch</button>
             </div>
             <form onSubmit={handleCollabSubmit} className="mt-4 space-y-3">
               <input type="text" required value={collabName} onChange={(e) => setCollabName(e.target.value)} placeholder="Your Artist Name" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
               <input type="email" required value={collabEmail} onChange={(e) => setCollabEmail(e.target.value)} placeholder="artist@example.com" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
               {collabMode === "pitch" && (
-                <div className="rounded-xl border border-dashed border-zinc-700 p-3 text-center">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-amber-300">
+                <div className="rounded-xl border-2 border-dashed border-zinc-700 p-4 text-center">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-amber-400/20 px-4 py-2 text-xs font-bold text-amber-300">
                     <Pencil className="h-3.5 w-3.5" />
-                    <span>{pitchFileName || "Upload Composed File"}</span>
+                    <span>{pitchFileName ? "Change File" : "Upload Composed File"}</span>
                     <input type="file" onChange={handlePitchFileChange} className="hidden" />
                   </label>
-                  {pitchFileUploading && <p className="mt-1 text-[11px]">{pitchFileProgress}%</p>}
-                  {pitchFileUrl && <CheckCircle2 className="mx-auto mt-1 h-4 w-4 text-emerald-400" />}
+                  {pitchFileName && (
+                    <div className="mt-3 text-left text-[11px]">
+                      <div className="mb-1 flex justify-between"><span className="truncate">{pitchFileName}</span><span>{pitchFileProgress === 100 && !pitchFileUploading ? <CheckCircle2 className="inline h-3.5 w-3.5 text-emerald-400" /> : `${pitchFileProgress}%`}</span></div>
+                      <div className="h-1.5 w-full rounded bg-zinc-800"><div className="h-full rounded bg-amber-400" style={{ width: `${pitchFileProgress}%` }} /></div>
+                    </div>
+                  )}
                 </div>
               )}
-              <textarea rows={3} required value={collabMessage} onChange={(e) => setCollabMessage(e.target.value)} placeholder="Message..." className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
-              {collabError && <p className="text-xs text-rose-400">{collabError}</p>}
+              <textarea rows={4} required value={collabMessage} onChange={(e) => setCollabMessage(e.target.value)} placeholder="Description or message..." className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm" />
+              {collabError && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-400">{collabError}</p>}
               <button type="submit" disabled={submittingCollab || pitchFileUploading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-bold text-zinc-950">
                 <Send className="h-4 w-4" />
-                {collabMode === "collab" ? "Send Collab Request" : "Send Composition Pitch"}
+                {collabMode === "collab" ? "Send Collab Request" : "Send Pitch"}
               </button>
             </form>
           </div>
         </div>
       )}
 
+      {readItem && (
+        <div className={`fixed inset-0 z-50 flex flex-col ${theme.bg}`}>
+          <div className={`flex items-center justify-between border-b px-6 py-4 ${theme.navBg}`}>
+            <div><h2 className="text-xl font-extrabold sm:text-2xl">{readItem.title}</h2><p className={`text-xs font-semibold ${theme.accentText}`}>{readItem.category} • {getArtistDisplayName(readItem)}</p></div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => { const target = readItem; setReadItem(null); openCollabModal(target, "pitch"); }} className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold ${theme.accentBg}`}>
+                <Music className="h-4 w-4" />Compose
+              </button>
+              <button onClick={() => setReadItem(null)} className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition ${theme.buttonOutline}`}><X className="h-4 w-4" />Close</button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-8 sm:px-12">
+            <div className="mx-auto max-w-3xl whitespace-pre-wrap text-base leading-relaxed sm:text-lg">{readItem.lyrics_text || "No preview text available."}</div>
+          </div>
+        </div>
+      )}
+
+      {viewImageItem && (
+        <div onClick={() => setViewImageItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
+          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white"><h2 className="text-lg font-extrabold">{viewImageItem.title}</h2><button onClick={() => setViewImageItem(null)} className="flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:bg-white/10"><X className="h-4 w-4" />Close</button></div>
+          <div className="flex flex-1 items-center justify-center p-6">{viewImageItem.file_url && <img src={viewImageItem.file_url} alt={viewImageItem.title} className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl" />}</div>
+        </div>
+      )}
+
+      {watchVideoItem && (
+        <div onClick={() => setWatchVideoItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
+          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white"><h2 className="text-lg font-extrabold">{watchVideoItem.title}</h2><button onClick={() => setWatchVideoItem(null)} className="flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:bg-white/10"><X className="h-4 w-4" />Close</button></div>
+          <div className="flex flex-1 items-center justify-center p-4 sm:p-8">{watchVideoItem.file_url && <video src={watchVideoItem.file_url} controls autoPlay className="max-h-[82vh] max-w-full rounded-xl bg-black shadow-2xl" />}</div>
+        </div>
+      )}
+
       {editItem && (
         <div onClick={() => setEditItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-2xl border p-6 ${theme.dropdownBg}`}>
-            <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <h3 className="text-lg font-bold">Edit {editItem.category}</h3>
-              <button onClick={() => setEditItem(null)}><X className="h-5 w-5" /></button>
-            </div>
+          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6 shadow-2xl ${theme.dropdownBg}`}>
+            <div className="flex items-center justify-between border-b border-current/10 pb-3"><div><h3 className="text-lg font-bold">Edit {editItem.category}</h3><p className={`text-xs ${theme.subtleText}`}>Update your upload details</p></div><button onClick={() => setEditItem(null)}><X className="h-5 w-5" /></button></div>
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
-              <input type="text" required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm ${theme.inputBg}`} />
+              <div><label className="mb-1 block text-xs font-semibold">Title</label><input type="text" required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${theme.inputBg}`} /></div>
               {editItem.category !== "Cover Art" && (
-                <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold ${theme.buttonOutline}`}>
-                  <ImageIcon className="h-3.5 w-3.5" />
-                  <span>{editThumbUploading ? `${editThumbProgress}%` : editThumbName || "Replace Cover Art"}</span>
-                  <input type="file" accept="image/*" onChange={handleEditThumbChange} className="hidden" />
-                </label>
+                <div className="rounded-xl border-2 border-dashed border-current/20 p-4 text-center">
+                  {editThumbUrl && <img src={editThumbUrl} alt="Current Cover Art" className="mx-auto mb-3 aspect-square h-24 w-24 rounded-lg object-cover" />}
+                  <label className={`mt-2 inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold ${theme.buttonOutline}`}><ImageIcon className="h-3.5 w-3.5" /><span>{editThumbUrl ? "Replace Cover Art" : "Upload Cover Art"}</span><input type="file" accept="image/*" onChange={handleEditThumbChange} className="hidden" /></label>
+                  {editThumbName && <p className="mt-2 text-xs">{editThumbUploading ? `${editThumbProgress}%` : editThumbName}</p>}
+                </div>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
-                <input type="number" required value={editPrice} onChange={(e) => setEditPrice(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm ${theme.inputBg}`} />
-                <select value={editRights} onChange={(e) => setEditRights(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm ${theme.inputBg}`}>
-                  <option value="Exclusive" className="text-black">Exclusive</option>
-                  <option value="Non-Exclusive" className="text-black">Non-Exclusive</option>
-                  <option value="Bidding" className="text-black">Bidding</option>
-                  <option value="Royalty-Free" className="text-black">Royalty-Free</option>
-                </select>
+                <div><label className="mb-1 block text-xs font-semibold">Price (₹ INR)</label><input type="number" required value={editPrice} onChange={(e) => setEditPrice(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${theme.inputBg}`} /></div>
+                <div><label className="mb-1 block text-xs font-semibold">Licensing Rights</label><select value={editRights} onChange={(e) => setEditRights(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${theme.inputBg}`}><option value="Exclusive" className="text-black">Exclusive</option><option value="Non-Exclusive" className="text-black">Non-Exclusive</option><option value="Bidding" className="text-black">Bidding</option><option value="Royalty-Free" className="text-black">Royalty-Free</option></select></div>
               </div>
-              {editError && <p className="text-xs text-rose-400">{editError}</p>}
-              <div className="flex justify-between border-t border-current/10 pt-4">
-                <button type="button" onClick={() => handleDeleteCreation(editItem.id, editItem.title)} className="rounded-xl bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-400">Delete</button>
+              {editError && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-400">{editError}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-current/10 pt-4">
+                <button type="button" onClick={() => handleDeleteCreation(editItem.id, editItem.title)} className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-500 hover:bg-rose-500 hover:text-white"><Trash2 className="h-3.5 w-3.5" />Delete</button>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setEditItem(null)} className={`rounded-xl border px-4 py-2 text-xs font-bold ${theme.buttonOutline}`}>Cancel</button>
-                  <button type="submit" disabled={savingEdit || editThumbUploading} className={`rounded-xl px-5 py-2 text-xs font-bold ${theme.accentBg}`}>Save</button>
+                  <button type="button" onClick={() => setEditItem(null)} className={`rounded-xl border px-4 py-2.5 text-xs font-bold ${theme.buttonOutline}`}>Cancel</button>
+                  <button type="submit" disabled={savingEdit || editThumbUploading} className={`rounded-xl px-5 py-2.5 text-xs font-bold disabled:opacity-50 ${theme.accentBg} ${theme.accentHover}`}>{editThumbUploading ? "Uploading..." : savingEdit ? "Saving..." : "Save Changes"}</button>
                 </div>
               </div>
             </form>

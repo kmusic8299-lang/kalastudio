@@ -60,11 +60,10 @@ import {
   List,
   Bookmark,
   Crown,
-  Package,
   KeyRound,
   MessageSquare,
-  Award,
   Bug,
+  ArrowUpCircle,
   Ban,
   Flag,
   Trophy,
@@ -113,6 +112,12 @@ type DmMessage = {
   recipient: string;
   body: string;
   createdAt: string;
+};
+
+type NotificationItem = {
+  id: string;
+  text: string;
+  read: boolean;
 };
 
 type LicenseTier = {
@@ -335,6 +340,7 @@ const THEMES: Record<
     cardBorder: string;
     inputBg: string;
     dropdownBg: string;
+    solidDrawerBg: string;
     subtleText: string;
     accentText: string;
     accentBg: string;
@@ -353,6 +359,7 @@ const THEMES: Record<
     cardBorder: "border-blue-900/40 hover:border-blue-500/60",
     inputBg: "bg-black/30 border-white/10 text-white placeholder:text-slate-400",
     dropdownBg: "bg-[#0d1b42] border-blue-800/70 text-slate-100",
+    solidDrawerBg: "bg-[#07112e] border-blue-800/80 text-slate-100",
     subtleText: "text-slate-400",
     accentText: "text-sky-400",
     accentBg: "bg-blue-500 text-white",
@@ -370,6 +377,7 @@ const THEMES: Record<
     cardBorder: "border-zinc-800 hover:border-zinc-600",
     inputBg: "bg-black/35 border-zinc-800 text-zinc-100 placeholder:text-zinc-500",
     dropdownBg: "bg-zinc-900 border-zinc-700 text-zinc-100",
+    solidDrawerBg: "bg-zinc-950 border-zinc-800 text-zinc-100",
     subtleText: "text-zinc-400",
     accentText: "text-amber-400",
     accentBg: "bg-amber-400 text-zinc-950",
@@ -387,6 +395,7 @@ const THEMES: Record<
     cardBorder: "border-purple-900/50 hover:border-purple-500/60",
     inputBg: "bg-black/35 border-purple-900/60 text-purple-50 placeholder:text-purple-300/50",
     dropdownBg: "bg-[#20113a] border-purple-700/70 text-purple-50",
+    solidDrawerBg: "bg-[#140a24] border-purple-800/80 text-purple-50",
     subtleText: "text-purple-200/70",
     accentText: "text-purple-400",
     accentBg: "bg-purple-500 text-white",
@@ -404,6 +413,7 @@ const THEMES: Record<
     cardBorder: "border-slate-200 hover:border-slate-400 shadow-sm",
     inputBg: "bg-slate-100 border-slate-300 text-slate-900 placeholder:text-slate-500",
     dropdownBg: "bg-white border-slate-300 text-slate-900 shadow-xl",
+    solidDrawerBg: "bg-white border-slate-300 text-slate-900",
     subtleText: "text-slate-500",
     accentText: "text-blue-600",
     accentBg: "bg-blue-600 text-white",
@@ -506,11 +516,10 @@ export default function Home() {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | "orders" | "privacy" | null>(null);
+  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | "privacy" | null>(null);
 
-  const [notifications, setNotifications] = useState<{ id: string; text: string; read: boolean }[]>([
-    { id: "n-1", text: "Welcome to K Studio — explore Top 10 of the Week & Royalty-Free.", read: false },
-  ]);
+  // Only show red dot when there are genuinely unread notifications
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const unreadNotifCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
     [notifications]
@@ -580,9 +589,49 @@ export default function Home() {
   const [editThumbUploading, setEditThumbUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const hasOpenOverlay = Boolean(
+    showHelpModal ||
+      showPlansModal ||
+      showDmDrawer ||
+      showPerksModal ||
+      showCartModal ||
+      accountModalTab ||
+      activeItem ||
+      collabItem ||
+      readItem ||
+      viewImageItem ||
+      watchVideoItem ||
+      editItem
+  );
+
+  // Lock background scroll whenever any modal or drawer is open
+  useEffect(() => {
+    if (!hasOpenOverlay) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [hasOpenOverlay]);
+
   const showNotice = (msg: string) => {
     setInlineNotice(msg);
     setTimeout(() => setInlineNotice(null), 3000);
+  };
+
+  const pushNotification = (text: string) => {
+    setNotifications((prev) => {
+      const next = [{ id: `${Date.now()}`, text, read: false }, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem("kstudio_notifs", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   const fetchOrders = async (uid: string | null, email: string | null) => {
@@ -723,6 +772,12 @@ export default function Home() {
 
       const savedDms = localStorage.getItem("kstudio_dms");
       if (savedDms) setDmMessages(JSON.parse(savedDms));
+
+      const savedNotifs = localStorage.getItem("kstudio_notifs");
+      if (savedNotifs) {
+        const parsed = JSON.parse(savedNotifs);
+        if (Array.isArray(parsed)) setNotifications(parsed);
+      }
     } catch {
       // ignore storage errors
     }
@@ -808,6 +863,7 @@ export default function Home() {
     localStorage.setItem("kstudio_plan", planId);
     setShowPlansModal(false);
     showNotice(`Switched to ${name} plan.`);
+    pushNotification(`Subscription updated to ${name}.`);
   };
 
   const handleSendDm = async (e: React.FormEvent) => {
@@ -886,6 +942,7 @@ export default function Home() {
     setReportTitle("");
     setReportDetails("");
     showNotice("Submitted! +25 Perk Credits added.");
+    pushNotification("Earned +25 Perk Credits for your feedback.");
   };
 
   const cycleTheme = () => {
@@ -2083,15 +2140,17 @@ export default function Home() {
               <MessageSquare className="h-4 w-4" />
             </button>
 
+            {/* Bug & Upgrade Perks Icon */}
             <button
               onClick={() => setShowPerksModal(true)}
-              title="Bug & Upgrade Perks"
-              aria-label="Bug & Upgrade Perks"
-              className="relative flex items-center justify-center p-1.5 opacity-85 transition hover:opacity-100"
+              title="Bug Report & Upgrade Perks"
+              aria-label="Bug Report & Upgrade Perks"
+              className="relative flex items-center gap-0.5 rounded-full border border-current/15 px-2 py-1 opacity-90 transition hover:opacity-100"
             >
-              <Award className="h-4 w-4" />
+              <Bug className="h-3.5 w-3.5 text-rose-400" />
+              <ArrowUpCircle className={`h-3.5 w-3.5 ${theme.accentText}`} />
               {perkCredits > 0 && (
-                <span className="absolute -right-1 -top-1 rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white">
+                <span className="ml-0.5 rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white">
                   {perkCredits}
                 </span>
               )}
@@ -2147,16 +2206,29 @@ export default function Home() {
                     >
                       <div className="flex items-center justify-between border-b border-current/10 pb-2">
                         <span className="text-xs font-bold">Notifications</span>
-                        <button onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))} className={`text-[10px] font-semibold ${theme.accentText}`}>
-                          Mark read
-                        </button>
+                        {unreadNotifCount > 0 && (
+                          <button
+                            onClick={() => {
+                              const next = notifications.map((n) => ({ ...n, read: true }));
+                              setNotifications(next);
+                              localStorage.setItem("kstudio_notifs", JSON.stringify(next));
+                            }}
+                            className={`text-[10px] font-semibold ${theme.accentText}`}
+                          >
+                            Mark read
+                          </button>
+                        )}
                       </div>
                       <div className="mt-2 space-y-1.5">
-                        {notifications.map((n) => (
-                          <p key={n.id} className={`rounded-lg bg-black/15 p-2 text-[11px] ${n.read ? theme.subtleText : ""}`}>
-                            {n.text}
-                          </p>
-                        ))}
+                        {notifications.length === 0 ? (
+                          <p className={`py-3 text-center text-xs ${theme.subtleText}`}>No notifications.</p>
+                        ) : (
+                          notifications.map((n) => (
+                            <p key={n.id} className={`rounded-lg bg-black/15 p-2 text-[11px] ${n.read ? theme.subtleText : ""}`}>
+                              {n.text}
+                            </p>
+                          ))
+                        )}
                       </div>
                     </div>
                   )}
@@ -2212,18 +2284,6 @@ export default function Home() {
                       >
                         <Crown className="h-3.5 w-3.5" />
                         Manage Subscription
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setShowProfileMenu(false);
-                          fetchOrders(userId, userEmail);
-                          setAccountModalTab("orders");
-                        }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
-                      >
-                        <Package className="h-3.5 w-3.5" />
-                        Orders
                       </button>
 
                       <button
@@ -2724,18 +2784,16 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* Profile Account / Orders / Settings / Privacy Modal */}
+      {/* Profile Account / Settings / Privacy Modal */}
       {accountModalTab && (
-        <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 ${theme.dropdownBg}`}>
+        <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <h3 className="text-lg font-bold">
                 {accountModalTab === "settings"
                   ? "Settings"
                   : accountModalTab === "account"
                   ? "Manage Account"
-                  : accountModalTab === "orders"
-                  ? "Orders"
                   : "Privacy Policy"}
               </h3>
               <button onClick={() => setAccountModalTab(null)}><X className="h-5 w-5" /></button>
@@ -2783,26 +2841,6 @@ export default function Home() {
               </div>
             )}
 
-            {accountModalTab === "orders" && (
-              <div className="mt-4 space-y-2.5">
-                {loadingOrders ? (
-                  <p className={`py-6 text-center text-xs ${theme.subtleText}`}>Loading orders...</p>
-                ) : orders.length === 0 ? (
-                  <p className={`py-6 text-center text-xs ${theme.subtleText}`}>No orders found yet.</p>
-                ) : (
-                  orders.map((ord) => (
-                    <div key={ord.id} className={`flex items-center justify-between rounded-xl border p-3 text-xs ${theme.buttonOutline}`}>
-                      <div>
-                        <p className="font-bold">{ord.type.replace("_", " ")}</p>
-                        <p className={`text-[10px] ${theme.subtleText}`}>{new Date(ord.created_at).toLocaleDateString("en-IN")} • {ord.status}</p>
-                      </div>
-                      <span className={`font-extrabold ${theme.accentText}`}>₹{Number(ord.amount || 0).toLocaleString("en-IN")}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
             {accountModalTab === "privacy" && (
               <div className={`mt-4 space-y-2.5 text-xs leading-relaxed ${theme.subtleText}`}>
                 <p>K Studio uses your email and authentication session strictly to manage creator uploads, licensing orders, collaborations, and favorites.</p>
@@ -2815,8 +2853,8 @@ export default function Home() {
 
       {/* Subscription Plans Modal */}
       {showPlansModal && (
-        <div onClick={() => setShowPlansModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-3xl rounded-2xl border p-6 ${theme.dropdownBg}`}>
+        <div onClick={() => setShowPlansModal(false)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-3xl rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <h3 className="text-lg font-bold">Manage Subscription</h3>
               <button onClick={() => setShowPlansModal(false)}><X className="h-5 w-5" /></button>
@@ -2848,10 +2886,10 @@ export default function Home() {
         </div>
       )}
 
-      {/* Secured DM Drawer */}
+      {/* Secured DM Drawer (Solid opaque on mobile & desktop) */}
       {showDmDrawer && (
-        <div onClick={() => setShowDmDrawer(false)} className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`flex h-full w-full max-w-md flex-col border-l p-5 ${theme.dropdownBg}`}>
+        <div onClick={() => setShowDmDrawer(false)} className="fixed inset-0 z-50 flex justify-end overflow-hidden bg-black/80">
+          <div onClick={(e) => e.stopPropagation()} className={`flex h-full w-full max-w-md flex-col border-l p-5 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <div>
                 <h3 className="text-base font-bold">Direct Messages</h3>
@@ -2865,12 +2903,12 @@ export default function Home() {
               <button type="button" onClick={handleReportRecipient} title="Report" className={`rounded-xl border px-2.5 ${theme.buttonOutline}`}><Flag className="h-4 w-4 text-amber-400" /></button>
             </div>
             {dmNotice && <p className="mt-2 text-xs text-amber-300">{dmNotice}</p>}
-            <div className="my-3 flex-1 space-y-2 overflow-y-auto rounded-xl border border-current/10 bg-black/20 p-3">
+            <div className="my-3 flex-1 space-y-2 overflow-y-auto rounded-xl border border-current/10 bg-black/25 p-3">
               {dmMessages.length === 0 ? (
                 <p className={`text-center text-xs ${theme.subtleText}`}>Start a safe conversation with a creator.</p>
               ) : (
                 dmMessages.map((m) => (
-                  <div key={m.id} className="rounded-lg border border-current/10 bg-black/25 p-2.5 text-xs">
+                  <div key={m.id} className="rounded-lg border border-current/10 bg-black/30 p-2.5 text-xs">
                     <p className={`text-[10px] font-bold ${theme.accentText}`}>To: {m.recipient}</p>
                     <p className="mt-0.5">{m.body}</p>
                   </div>
@@ -2887,19 +2925,29 @@ export default function Home() {
 
       {/* Bug Report & Upgrade Perks Modal */}
       {showPerksModal && (
-        <div onClick={() => setShowPerksModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 ${theme.dropdownBg}`}>
+        <div onClick={() => setShowPerksModal(false)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <div>
-                <h3 className="text-lg font-bold">Bug &amp; Upgrade Perks</h3>
+                <h3 className="flex items-center gap-2 text-lg font-bold">
+                  <Bug className="h-4 w-4 text-rose-400" />
+                  <span>Bug &amp; Upgrade Perks</span>
+                  <ArrowUpCircle className={`h-4 w-4 ${theme.accentText}`} />
+                </h3>
                 <p className={`text-xs ${theme.subtleText}`}>Your balance: {perkCredits} Perk Credits</p>
               </div>
               <button onClick={() => setShowPerksModal(false)}><X className="h-5 w-5" /></button>
             </div>
             <form onSubmit={handleBugPerkSubmit} className="mt-4 space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setReportType("bug")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "bug" ? theme.accentBg : theme.buttonOutline}`}>Report Bug</button>
-                <button type="button" onClick={() => setReportType("upgrade")} className={`rounded-xl border py-2 text-xs font-bold ${reportType === "upgrade" ? theme.accentBg : theme.buttonOutline}`}>Suggest Upgrade</button>
+                <button type="button" onClick={() => setReportType("bug")} className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold ${reportType === "bug" ? theme.accentBg : theme.buttonOutline}`}>
+                  <Bug className="h-3.5 w-3.5" />
+                  Report Bug
+                </button>
+                <button type="button" onClick={() => setReportType("upgrade")} className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold ${reportType === "upgrade" ? theme.accentBg : theme.buttonOutline}`}>
+                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                  Suggest Upgrade
+                </button>
               </div>
               <input type="text" required value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="Short summary..." className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
               <textarea rows={3} required value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} placeholder="Steps to reproduce or upgrade idea..." className={`w-full rounded-xl border px-3.5 py-2 text-xs outline-none ${theme.inputBg}`} />
@@ -2913,8 +2961,8 @@ export default function Home() {
 
       {/* Help Center Modal */}
       {showHelpModal && (
-        <div onClick={() => setShowHelpModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 ${theme.dropdownBg}`}>
+        <div onClick={() => setShowHelpModal(false)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <h3 className="text-lg font-bold">Help &amp; Support</h3>
               <button onClick={() => setShowHelpModal(false)}><X className="h-5 w-5" /></button>
@@ -2996,8 +3044,8 @@ export default function Home() {
 
       {/* Cart, License, Collab, Readers & Edit Modals */}
       {showCartModal && (
-        <div onClick={() => setShowCartModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-2xl border p-6 ${theme.dropdownBg}`}>
+        <div onClick={() => setShowCartModal(false)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <div><h3 className="text-lg font-bold">Your Cart ({cartItems.length})</h3><p className={`text-xs ${theme.subtleText}`}>Review your selected items before checkout</p></div>
               <button onClick={() => setShowCartModal(false)}><X className="h-5 w-5" /></button>
@@ -3025,7 +3073,7 @@ export default function Home() {
       )}
 
       {activeItem && activeChosenTier && (
-        <div onClick={() => setActiveItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div onClick={() => setActiveItem(null)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
           <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 p-5">
               <div><h3 className="text-base font-extrabold uppercase">{activeItem.title}</h3><p className="text-xs text-amber-400">{activeItem.category}</p></div>
@@ -3088,7 +3136,7 @@ export default function Home() {
       )}
 
       {collabItem && (
-        <div onClick={() => setCollabItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div onClick={() => setCollabItem(null)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
           <div onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-950 p-6 text-zinc-100">
             <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Connect: {collabItem.title}</h3><button onClick={() => setCollabItem(null)}><X className="h-5 w-5" /></button></div>
             <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-zinc-900 p-1">
@@ -3125,8 +3173,8 @@ export default function Home() {
       )}
 
       {readItem && (
-        <div className={`fixed inset-0 z-50 flex flex-col ${theme.bg}`}>
-          <div className={`flex items-center justify-between border-b px-6 py-4 ${theme.navBg}`}>
+        <div className={`fixed inset-0 z-50 flex flex-col overflow-hidden ${theme.bg}`}>
+          <div className={`flex shrink-0 items-center justify-between border-b px-6 py-4 ${theme.navBg}`}>
             <div><h2 className="text-xl font-extrabold sm:text-2xl">{readItem.title}</h2><p className={`text-xs font-semibold ${theme.accentText}`}>{readItem.category} • {getArtistDisplayName(readItem)}</p></div>
             <div className="flex items-center gap-2">
               <button onClick={() => { const target = readItem; setReadItem(null); openCollabModal(target, "pitch"); }} className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold ${theme.accentBg}`}>
@@ -3135,29 +3183,29 @@ export default function Home() {
               <button onClick={() => setReadItem(null)} className={`flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition ${theme.buttonOutline}`}><X className="h-4 w-4" />Close</button>
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto px-6 py-8 sm:px-12">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-8 sm:px-12">
             <div className="mx-auto max-w-3xl whitespace-pre-wrap text-base leading-relaxed sm:text-lg">{readItem.lyrics_text || "No preview text available."}</div>
           </div>
         </div>
       )}
 
       {viewImageItem && (
-        <div onClick={() => setViewImageItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
+        <div onClick={() => setViewImageItem(null)} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black">
           <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white"><h2 className="text-lg font-extrabold">{viewImageItem.title}</h2><button onClick={() => setViewImageItem(null)} className="flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:bg-white/10"><X className="h-4 w-4" />Close</button></div>
           <div className="flex flex-1 items-center justify-center p-6">{viewImageItem.file_url && <img src={viewImageItem.file_url} alt={viewImageItem.title} className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl" />}</div>
         </div>
       )}
 
       {watchVideoItem && (
-        <div onClick={() => setWatchVideoItem(null)} className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm">
+        <div onClick={() => setWatchVideoItem(null)} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black">
           <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white"><h2 className="text-lg font-extrabold">{watchVideoItem.title}</h2><button onClick={() => setWatchVideoItem(null)} className="flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:bg-white/10"><X className="h-4 w-4" />Close</button></div>
           <div className="flex flex-1 items-center justify-center p-4 sm:p-8">{watchVideoItem.file_url && <video src={watchVideoItem.file_url} controls autoPlay className="max-h-[82vh] max-w-full rounded-xl bg-black shadow-2xl" />}</div>
         </div>
       )}
 
       {editItem && (
-        <div onClick={() => setEditItem(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6 shadow-2xl ${theme.dropdownBg}`}>
+        <div onClick={() => setEditItem(null)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
+          <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3"><div><h3 className="text-lg font-bold">Edit {editItem.category}</h3><p className={`text-xs ${theme.subtleText}`}>Update your upload details</p></div><button onClick={() => setEditItem(null)}><X className="h-5 w-5" /></button></div>
             <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
               <div><label className="mb-1 block text-xs font-semibold">Title</label><input type="text" required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none ${theme.inputBg}`} /></div>

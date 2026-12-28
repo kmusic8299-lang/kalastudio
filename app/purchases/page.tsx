@@ -137,6 +137,11 @@ export default function PurchasesPage() {
       return;
     }
 
+    if (order.status !== "paid") {
+      setError("This order is not eligible for download.");
+      return;
+    }
+
     const orderId = order.id;
     setDownloadingId(String(orderId));
     setError(null);
@@ -245,6 +250,7 @@ export default function PurchasesPage() {
                 ? creations[String(order.creation_id)]
                 : undefined;
               const isRefunded = order.status === "refunded";
+              const isPaid = order.status === "paid";
               const isDownloading = downloadingId === String(order.id);
 
               return (
@@ -285,14 +291,7 @@ export default function PurchasesPage() {
                     </p>
                   </div>
 
-                  {isRefunded ? (
-                    <span
-                      aria-disabled="true"
-                      className="cursor-not-allowed rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-400"
-                    >
-                      Refunded
-                    </span>
-                  ) : (
+                  {isPaid ? (
                     <button
                       type="button"
                       onClick={() => downloadOrder(order, creation?.title)}
@@ -306,6 +305,13 @@ export default function PurchasesPage() {
                       )}
                       Download
                     </button>
+                  ) : (
+                    <span
+                      aria-disabled="true"
+                      className="cursor-not-allowed rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-400"
+                    >
+                      {isRefunded ? "Refunded" : "Unavailable"}
+                    </span>
                   )}
                 </article>
               );

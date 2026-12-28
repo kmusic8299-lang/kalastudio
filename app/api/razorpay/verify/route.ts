@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     }
 
     const secret = process.env.RAZORPAY_KEY_SECRET;
-    if (!secret) {
+    const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    if (!secret || !keyId) {
       return NextResponse.json(
         { error: "Razorpay credentials are not configured" },
         { status: 500 }
@@ -51,13 +52,83 @@ export async function POST(request: Request) {
       );
     }
 
-    const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-    if (!keyId) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !supabaseKey) {
       return NextResponse.json(
-        { error: "Razorpay key ID is not configured" },
+        {
+          error: "Supabase credentials are not configured",
+          verified: true,
+          saved: false,
+        },
         { status: 500 }
       );
     }
+
+    const authHeader = request.headers.get("authorization") || "";
+    const bearerToken = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+    const accessToken = bearerToken || body.access_token?.trim() || "";
+
+    if (!accessToken) {
+      return NextResponse.json(
+        { error: "Authentication token is required" },
+        { status: 401 }
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser(accessToken);
+    const authUser = userData?.user;
+
+    if (userError || !authUser) {
+      return NextResponse.json(
+        { error: "Invalid or expired session" },
+        { status: 401 }
+      );
+    }
+
+    if (body.user_id && body.user_id !== authUser.id) {
+      return NextResponse.json(
+        { error: "User mismatch for this order" },
+        { status: 403 }
+      );
+    }
+
+    if (!body.creation_id) {
+      return NextResponse.json(
+        { error: "Missing order metadata", verified: true, saved: false },
+        { status: 400 }
+      );
+    }
+
+    const { data: creation, error: creationError } = await supabase
+      .from("creations")
+      .select("id, price")
+      .eq("id", body.creation_id)
+      .maybeSingle();
+
+    if (creationError || !creation) {
+      return NextResponse.json(
+        { error: "Creation not found for this order" },
+        { status: 404 }
+      );
+    }
+
+    const expectedAmountRupees = Number(creation.price);
+    if (!Number.isFinite(expectedAmountRupees) || expectedAmountRupees <= 0) {
+      return NextResponse.json(
+        { error: "Invalid creation price configuration" },
+        { status: 500 }
+      );
+    }
+
+    const expectedAmountPaise = Math.round(expectedAmountRupees * 100);
 
     const paymentResponse = await fetch(
       `https://api.razorpay.com/v1/payments/${razorpay_payment_id}`,
@@ -95,66 +166,83 @@ export async function POST(request: Request) {
       );
     }
 
-    if (
-      Number.isFinite(body.amount) &&
-      payment.amount !== Math.round((body.amount as number) * 100)
-    ) {
+    if (payment.currency && payment.currency !== "INR") {
       return NextResponse.json(
-        { error: "Payment amount does not match the order" },
+        { error: "Unsupported payment currency" },
         { status: 400 }
       );
     }
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !supabaseKey) {
+    if (payment.amount !== expectedAmountPaise) {
       return NextResponse.json(
-        { error: "Supabase credentials are not configured", verified: true, saved: false },
+        { error: "Payment amount does not match the item price" },
+        { status: 400 }
+      );
+    }
+
+    const { data: existingOrder, error: existingOrderError } = await supabase
+      .from("orders")
+      .select("id, status")
+      .eq("razorpay_order_id", razorpay_order_id)
+      .maybeSingle();
+
+    if (existingOrderError) {
+      console.error("Failed to inspect existing order:", existingOrderError);
+      return NextResponse.json(
+        { error: "Unable to verify existing order state" },
         { status: 500 }
       );
     }
 
-    if (!body.creation_id || !body.user_id || !body.buyer_email) {
+    if (existingOrder?.status === "refunded") {
       return NextResponse.json(
-        { error: "Missing order metadata", verified: true, saved: false },
+        { error: "This order has already been refunded" },
+        { status: 409 }
+      );
+    }
+
+    const buyerEmail = authUser.email || body.buyer_email || "";
+    if (!buyerEmail) {
+      return NextResponse.json(
+        { error: "Missing buyer email", verified: true, saved: false },
         { status: 400 }
       );
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { error } = await supabase
-      .from("orders")
-      .upsert(
-        [
-          {
-            user_id: body.user_id,
-            creation_id: body.creation_id,
-            buyer_email: body.buyer_email,
-            amount: body.amount,
-            type: body.type || "razorpay_purchase",
-            upi_id: payment.method === "upi" ? (payment.vpa || "success@razorpay") : "Razorpay",
-            status: "paid",
-            razorpay_order_id,
-            razorpay_payment_id,
-            paid_at: new Date().toISOString(),
-          },
-        ],
-        { onConflict: "razorpay_order_id" }
-      );
+    const { error } = await supabase.from("orders").upsert(
+      [
+        {
+          user_id: authUser.id,
+          creation_id: body.creation_id,
+          buyer_email: buyerEmail,
+          amount: expectedAmountRupees,
+          type: body.type || "razorpay_purchase",
+          upi_id:
+            payment.method === "upi"
+              ? payment.vpa || "success@razorpay"
+              : "Razorpay",
+          status: "paid",
+          razorpay_order_id,
+          razorpay_payment_id,
+          paid_at: new Date().toISOString(),
+        },
+      ],
+      { onConflict: "razorpay_order_id" }
+    );
 
     if (error) {
       console.error("Failed to save verified Razorpay order:", error);
       return NextResponse.json(
-        { error: "Payment verified but the paid order could not be saved", verified: true, saved: false },
+        {
+          error: "Payment verified but the paid order could not be saved",
+          verified: true,
+          saved: false,
+        },
         { status: 500 }
       );
     }
 
-    const saved = true;
-    return NextResponse.json({ verified: true, saved });
+    return NextResponse.json({ verified: true, saved: true });
   } catch (error) {
     console.error("Failed to verify Razorpay payment:", error);
     return NextResponse.json(

@@ -140,6 +140,9 @@ export default function BuyButton({
 
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
+      const sessionUserId = sessionData.session?.user?.id;
+      const sessionEmail = sessionData.session?.user?.email;
+
       if (!accessToken) {
         throw new Error("Please sign in before making a purchase");
       }
@@ -153,7 +156,7 @@ export default function BuyButton({
         order_id: order.id,
         prefill: {
           name: customerName,
-          email,
+          email: email ?? sessionEmail,
           contact,
         },
         theme: { color: "#111827" },
@@ -161,12 +164,15 @@ export default function BuyButton({
           try {
             const verifyResponse = await fetch("/api/razorpay/verify", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${accessToken}`,
+              },
               body: JSON.stringify({
                 ...payment,
                 creation_id: creationId,
-                user_id: userId,
-                buyer_email: email,
+                user_id: userId ?? sessionUserId,
+                buyer_email: email ?? sessionEmail,
                 amount: amountInRupees ?? amount / 100,
                 type: orderType,
                 access_token: accessToken,

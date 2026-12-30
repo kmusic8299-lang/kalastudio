@@ -54,10 +54,10 @@ export const metadata: Metadata = {
 
 const themeInitScript = `
   try {
-    var t = localStorage.getItem("fanqart_theme") || localStorage.getItem("kstudio_theme") || "midnight";
-    if (t === "beat22") t = "midnight";
-    var valid = ["midnight", "gold", "purple", "pink", "emerald", "white"];
-    if (valid.indexOf(t) === -1) t = "midnight";
+    var t = localStorage.getItem("fanqart_theme") || localStorage.getItem("kstudio_theme") || "pink";
+    if (t === "beat22" || t === "midnight") t = "pink";
+    var valid = ["pink", "emerald", "gold", "purple", "white"];
+    if (valid.indexOf(t) === -1) t = "pink";
     document.documentElement.dataset.theme = t;
   } catch (e) {}
 `;
@@ -66,7 +66,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      data-theme="midnight"
+      data-theme="pink"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >

@@ -1,10 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeft, Lock } from "lucide-react";
+import { useEffect, useState } from "react";
 
-export const metadata = {
-  title: "Privacy & Cookies Policy • Fanqart",
-  description:
-    "Privacy and Cookies Policy for Fanqart (https://fanqart.com).",
+const BG: Record<string, string> = {
+  pink: "bg-[#170713] text-pink-50",
+  emerald: "bg-[#051612] text-emerald-50",
+  gold: "bg-zinc-950 text-zinc-100",
+  purple: "bg-[#0d0618] text-purple-50",
+  white: "bg-slate-50 text-slate-900",
 };
 
 const SECTIONS: { title: string; body: string[] }[] = [
@@ -97,27 +102,39 @@ const SECTIONS: { title: string; body: string[] }[] = [
 ];
 
 export default function PrivacyPage() {
+  const [t, setT] = useState("pink");
+
+  useEffect(() => {
+    const saved =
+      localStorage.getItem("fanqart_theme") ||
+      localStorage.getItem("kstudio_theme") ||
+      "pink";
+    const key = saved in BG ? saved : "pink";
+    setT(key);
+    document.documentElement.dataset.theme = key;
+  }, []);
+
   return (
-    <main className="min-h-screen bg-[#050b1f] text-slate-100">
+    <main className={`min-h-screen transition-colors duration-300 ${BG[t] || BG.pink}`}>
       <div className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
         <div className="mb-6 flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-white"
+            className="inline-flex items-center gap-2 text-xs font-bold opacity-80 hover:opacity-100"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back to Fanqart</span>
           </Link>
           <Link
             href="/terms"
-            className="text-xs font-semibold text-sky-400 underline hover:text-sky-300"
+            className="text-xs font-semibold underline opacity-80 hover:opacity-100"
           >
             Terms &amp; Conditions
           </Link>
         </div>
 
-        <header className="mb-8 rounded-2xl border border-blue-900/50 bg-[#0b1636] p-6">
-          <div className="flex items-center gap-2 text-sky-400">
+        <header className="mb-8 rounded-2xl border border-current/15 bg-black/15 p-6">
+          <div className="flex items-center gap-2 opacity-80">
             <Lock className="h-5 w-5" />
             <span className="text-xs font-bold uppercase tracking-wider">
               Privacy &amp; Cookies
@@ -126,7 +143,7 @@ export default function PrivacyPage() {
           <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">
             Privacy &amp; Cookies Policy — Fanqart
           </h1>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="mt-2 text-xs opacity-70">
             Effective Date: 30 December 2026 • Website: https://fanqart.com •
             Operated by Krishna Kumar Prajapati
           </p>
@@ -136,12 +153,12 @@ export default function PrivacyPage() {
           {SECTIONS.map((sec) => (
             <section
               key={sec.title}
-              className="rounded-2xl border border-blue-900/40 bg-[#0b1636]/80 p-5"
+              className="rounded-2xl border border-current/15 bg-black/15 p-5"
             >
-              <h2 className="text-sm font-extrabold text-white sm:text-base">
+              <h2 className="text-sm font-extrabold sm:text-base">
                 {sec.title}
               </h2>
-              <div className="mt-2 space-y-2 text-xs leading-relaxed text-slate-300 sm:text-sm">
+              <div className="mt-2 space-y-2 text-xs leading-relaxed opacity-85 sm:text-sm">
                 {sec.body.map((p, i) => (
                   <p key={i}>{p}</p>
                 ))}
@@ -150,12 +167,9 @@ export default function PrivacyPage() {
           ))}
         </div>
 
-        <footer className="mt-8 rounded-2xl border border-white/10 bg-black/25 p-5 text-xs text-slate-400">
+        <footer className="mt-8 rounded-2xl border border-current/15 bg-black/15 p-5 text-xs opacity-75">
           Grievance Officer: Krishna Kumar Prajapati • Email:{" "}
-          <a
-            href="mailto:fanqartt@gmail.com"
-            className="text-sky-400 underline"
-          >
+          <a href="mailto:fanqartt@gmail.com" className="underline">
             fanqartt@gmail.com
           </a>{" "}
           • Address: Mahoba, Uttar Pradesh, India

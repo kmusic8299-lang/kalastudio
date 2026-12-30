@@ -26,7 +26,6 @@ import {
   Volume2,
   VolumeX,
   BookOpen,
-  Download,
   Share2,
   Handshake,
   LogIn,
@@ -67,6 +66,7 @@ import {
   Flag,
   Trophy,
   ExternalLink,
+  Maximize2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -133,7 +133,7 @@ type LicenseTier = {
   masterRecordings: string;
 };
 
-type ThemeKey = "midnight" | "gold" | "purple" | "pink" | "white" | "emerald";
+type ThemeKey = "pink" | "emerald" | "gold" | "purple" | "white";
 type PlayMode = "order" | "repeat" | "shuffle";
 type PaymentMethod = "upi" | "qr" | "card" | "netbanking";
 type PlaylistStyle =
@@ -159,7 +159,7 @@ type DiscoveryView = {
   style: PlaylistStyle;
 };
 
-const THEME_CYCLE: ThemeKey[] = ["midnight", "gold", "purple", "pink", "white"];
+const THEME_CYCLE: ThemeKey[] = ["pink", "emerald", "gold", "purple", "white"];
 
 const CATEGORIES = [
   "All",
@@ -352,23 +352,41 @@ const THEMES: Record<
     buttonOutline: string;
   }
 > = {
-  midnight: {
-    name: "Midnight Blue",
+  pink: {
+    name: "Neon Pink",
     isLight: false,
-    bg: "bg-[#050b1f] text-slate-100",
-    navBg: "bg-[#07112e]/95 border-blue-900/50",
-    cardBg: "bg-[#0b1636]",
-    cardBorder: "border-blue-900/40 hover:border-blue-500/60",
-    inputBg: "bg-black/30 border-white/10 text-white placeholder:text-slate-400",
-    dropdownBg: "bg-[#0d1b42] border-blue-800/70 text-slate-100",
-    solidDrawerBg: "bg-[#07112e] border-blue-800/80 text-slate-100",
-    subtleText: "text-slate-400",
-    accentText: "text-sky-400",
-    accentBg: "bg-blue-500 text-white",
-    accentHover: "hover:bg-blue-400",
-    playerBg: "bg-[#07112e]/95 border-blue-900/60",
-    chipInactive: "border-white/10 bg-black/25 text-slate-300 hover:border-white/30",
-    buttonOutline: "border-white/15 bg-black/25 text-slate-100 hover:border-white/40",
+    bg: "bg-[#170713] text-pink-50",
+    navBg: "bg-[#220a1c]/95 border-pink-900/60",
+    cardBg: "bg-[#2b0e24]",
+    cardBorder: "border-pink-900/50 hover:border-pink-500/70",
+    inputBg: "bg-black/35 border-pink-900/60 text-pink-50 placeholder:text-pink-200/50",
+    dropdownBg: "bg-[#33112b] border-pink-700/70 text-pink-50",
+    solidDrawerBg: "bg-[#220a1c] border-pink-800/80 text-pink-50",
+    subtleText: "text-pink-200/75",
+    accentText: "text-pink-400",
+    accentBg: "bg-pink-500 text-white",
+    accentHover: "hover:bg-pink-400",
+    playerBg: "bg-[#220a1c]/95 border-pink-900/60",
+    chipInactive: "border-pink-900/60 bg-black/25 text-pink-200 hover:border-pink-500/60",
+    buttonOutline: "border-pink-800/70 bg-black/25 text-pink-100 hover:border-pink-400",
+  },
+  emerald: {
+    name: "Emerald Green",
+    isLight: false,
+    bg: "bg-[#051612] text-emerald-50",
+    navBg: "bg-[#08211b]/95 border-emerald-900/60",
+    cardBg: "bg-[#0d2d25]",
+    cardBorder: "border-emerald-900/50 hover:border-emerald-500/70",
+    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-200/50",
+    dropdownBg: "bg-[#10382e] border-emerald-700/70 text-emerald-50",
+    solidDrawerBg: "bg-[#08211b] border-emerald-800/80 text-emerald-50",
+    subtleText: "text-emerald-200/75",
+    accentText: "text-emerald-400",
+    accentBg: "bg-emerald-500 text-slate-950",
+    accentHover: "hover:bg-emerald-400",
+    playerBg: "bg-[#08211b]/95 border-emerald-900/60",
+    chipInactive: "border-emerald-900/60 bg-black/25 text-emerald-200 hover:border-emerald-500/60",
+    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
   },
   gold: {
     name: "Dark Gold",
@@ -406,24 +424,6 @@ const THEMES: Record<
     chipInactive: "border-purple-900/60 bg-black/25 text-purple-200 hover:border-purple-500/60",
     buttonOutline: "border-purple-800/70 bg-black/25 text-purple-100 hover:border-purple-400",
   },
-  pink: {
-    name: "Neon Pink",
-    isLight: false,
-    bg: "bg-[#170713] text-pink-50",
-    navBg: "bg-[#220a1c]/95 border-pink-900/60",
-    cardBg: "bg-[#2b0e24]",
-    cardBorder: "border-pink-900/50 hover:border-pink-500/70",
-    inputBg: "bg-black/35 border-pink-900/60 text-pink-50 placeholder:text-pink-200/50",
-    dropdownBg: "bg-[#33112b] border-pink-700/70 text-pink-50",
-    solidDrawerBg: "bg-[#220a1c] border-pink-800/80 text-pink-50",
-    subtleText: "text-pink-200/75",
-    accentText: "text-pink-400",
-    accentBg: "bg-pink-500 text-white",
-    accentHover: "hover:bg-pink-400",
-    playerBg: "bg-[#220a1c]/95 border-pink-900/60",
-    chipInactive: "border-pink-900/60 bg-black/25 text-pink-200 hover:border-pink-500/60",
-    buttonOutline: "border-pink-800/70 bg-black/25 text-pink-100 hover:border-pink-400",
-  },
   white: {
     name: "Light White",
     isLight: true,
@@ -435,37 +435,20 @@ const THEMES: Record<
     dropdownBg: "bg-white border-slate-300 text-slate-900 shadow-xl",
     solidDrawerBg: "bg-white border-slate-300 text-slate-900",
     subtleText: "text-slate-500",
-    accentText: "text-blue-600",
-    accentBg: "bg-blue-600 text-white",
-    accentHover: "hover:bg-blue-500",
+    accentText: "text-emerald-600",
+    accentBg: "bg-emerald-600 text-white",
+    accentHover: "hover:bg-emerald-500",
     playerBg: "bg-white/95 border-slate-200 shadow-lg",
     chipInactive: "border-slate-300 bg-white text-slate-700 hover:border-slate-500",
     buttonOutline: "border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-500",
   },
-  emerald: {
-    name: "Emerald Studio",
-    isLight: false,
-    bg: "bg-[#051612] text-emerald-50",
-    navBg: "bg-[#08211b]/95 border-emerald-900/60",
-    cardBg: "bg-[#0d2d25]",
-    cardBorder: "border-emerald-900/50 hover:border-emerald-500/70",
-    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-200/50",
-    dropdownBg: "bg-[#10382e] border-emerald-700/70 text-emerald-50",
-    solidDrawerBg: "bg-[#08211b] border-emerald-800/80 text-emerald-50",
-    subtleText: "text-emerald-200/75",
-    accentText: "text-emerald-400",
-    accentBg: "bg-emerald-500 text-slate-950",
-    accentHover: "hover:bg-emerald-400",
-    playerBg: "bg-[#08211b]/95 border-emerald-900/60",
-    chipInactive: "border-emerald-900/60 bg-black/25 text-emerald-200 hover:border-emerald-500/60",
-    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
-  },
 };
 
 function normalizeThemeKey(raw: string | null): ThemeKey {
-  if (!raw || raw === "beat22") return "midnight";
+  if (!raw) return "pink";
+  if (raw === "beat22" || raw === "midnight") return "pink";
   if (raw in THEMES) return raw as ThemeKey;
-  return "midnight";
+  return "pink";
 }
 
 function formatTime(sec: number) {
@@ -571,13 +554,13 @@ export default function Home() {
   const [showCartModal, setShowCartModal] = useState(false);
 
   const [themeKey, setThemeKey] = useState<ThemeKey>(() => {
-    if (typeof window === "undefined") return "midnight";
+    if (typeof window === "undefined") return "pink";
     try {
       const saved =
         localStorage.getItem("fanqart_theme") || localStorage.getItem("kstudio_theme");
       return normalizeThemeKey(saved);
     } catch {
-      return "midnight";
+      return "pink";
     }
   });
   const theme = THEMES[themeKey];
@@ -602,6 +585,18 @@ export default function Home() {
   const [isMuted, setIsMuted] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("order");
 
+  // Custom Visualiser Player state
+  const visualiserVideoRef = useRef<HTMLVideoElement | null>(null);
+  const visualiserStageRef = useRef<HTMLDivElement | null>(null);
+  const [watchVideoItem, setWatchVideoItem] = useState<Creation | null>(null);
+  const [visPlaying, setVisPlaying] = useState(true);
+  const [visMuted, setVisMuted] = useState(false);
+  const [visVolume, setVisVolume] = useState(0.9);
+  const [visLoop, setVisLoop] = useState(true);
+  const [visRate, setVisRate] = useState(1);
+  const [visTime, setVisTime] = useState(0);
+  const [visDuration, setVisDuration] = useState(0);
+
   const [activeItem, setActiveItem] = useState<Creation | null>(null);
   const [selectedTier, setSelectedTier] = useState<"wav" | "stems" | "exclusive">("exclusive");
   const [checkoutStep, setCheckoutStep] = useState<"license" | "payment">("license");
@@ -624,7 +619,6 @@ export default function Home() {
 
   const [readItem, setReadItem] = useState<Creation | null>(null);
   const [viewImageItem, setViewImageItem] = useState<Creation | null>(null);
-  const [watchVideoItem, setWatchVideoItem] = useState<Creation | null>(null);
 
   const [editItem, setEditItem] = useState<Creation | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -640,14 +634,25 @@ export default function Home() {
   const [editThumbUploading, setEditThumbUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Restore collection/category state across refresh
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const urlCat = params.get("cat");
+      const urlCol = params.get("collection") as CollectionTitle | null;
       const savedCat = sessionStorage.getItem("fanqart_cat");
       const savedCol = sessionStorage.getItem("fanqart_col");
-      if (savedCat) setSelectedCategory(savedCat);
-      if (savedCol) setDiscoveryView(JSON.parse(savedCol));
+
+      if (urlCat) setSelectedCategory(urlCat);
+      else if (savedCat) setSelectedCategory(savedCat);
+
+      if (urlCol && ALL_COLLECTIONS.some((c) => c.title === urlCol)) {
+        setDiscoveryView({ title: urlCol, style: "Curated Mix" });
+      } else if (savedCol) {
+        setDiscoveryView(JSON.parse(savedCol));
+      }
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, []);
 
@@ -660,7 +665,7 @@ export default function Home() {
         sessionStorage.removeItem("fanqart_col");
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [selectedCategory, discoveryView]);
 
@@ -670,29 +675,9 @@ export default function Home() {
       localStorage.setItem("fanqart_theme", themeKey);
       localStorage.setItem("kstudio_theme", themeKey);
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [themeKey]);
-
-  const purchasedCreationIds = useMemo(() => {
-    const ids = new Set<number>();
-    for (const o of orders) {
-      const st = (o.status || "").toLowerCase();
-      if (o.creation_id && (st === "paid" || st === "completed" || st === "fulfilled")) {
-        ids.add(o.creation_id);
-      }
-    }
-    return ids;
-  }, [orders]);
-
-  const canDownloadItem = (item: Creation) => {
-    if (isRoyaltyFreeItem(item)) return true;
-    const isOwner = Boolean(
-      (userId && item.user_id && item.user_id === userId) ||
-        (userEmail && item.user_email && item.user_email === userEmail)
-    );
-    return isOwner || purchasedCreationIds.has(item.id);
-  };
 
   const hasOpenOverlay = Boolean(
     showHelpModal ||
@@ -732,7 +717,7 @@ export default function Home() {
       try {
         localStorage.setItem("kstudio_notifs", JSON.stringify(next));
       } catch {
-        // ignore storage errors
+        // ignore
       }
       return next;
     });
@@ -744,7 +729,7 @@ export default function Home() {
       .from("orders")
       .select("id, creation_id, buyer_email, amount, type, status, created_at")
       .order("created_at", { ascending: false })
-      .limit(50);
+      .limit(25);
     query = uid ? query.eq("user_id", uid) : query.eq("buyer_email", email!);
     const { data } = await query;
     if (data) setOrders(data as OrderRow[]);
@@ -878,7 +863,7 @@ export default function Home() {
         if (Array.isArray(parsed)) setNotifications(parsed);
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
 
     fetchCreations();
@@ -907,6 +892,20 @@ export default function Home() {
       authListener.subscription.unsubscribe();
     };
   }, []);
+
+  const cycleTheme = () => {
+    const idx = THEME_CYCLE.indexOf(themeKey);
+    const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
+    setThemeKey(next);
+    try {
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("fanqart_theme", next);
+      localStorage.setItem("kstudio_theme", next);
+    } catch {
+      // ignore
+    }
+    showNotice(`Theme: ${THEMES[next].name}`);
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1044,20 +1043,6 @@ export default function Home() {
     pushNotification("Earned +25 Perk Credits for your feedback.");
   };
 
-  const cycleTheme = () => {
-    const idx = THEME_CYCLE.indexOf(themeKey);
-    const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
-    setThemeKey(next);
-    try {
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem("fanqart_theme", next);
-      localStorage.setItem("kstudio_theme", next);
-    } catch {
-      // ignore storage errors
-    }
-    showNotice(`Theme: ${THEMES[next].name}`);
-  };
-
   const cyclePlayMode = () => {
     const order: PlayMode[] = ["order", "repeat", "shuffle"];
     setPlayMode((prev) => order[(order.indexOf(prev) + 1) % order.length]);
@@ -1179,6 +1164,23 @@ export default function Home() {
     }, 50);
   };
 
+  const openVisualiserPlayer = (item: Creation) => {
+    if (currentTrack && isPlaying) {
+      audioRef.current?.pause();
+      setIsPlaying(false);
+    }
+    setWatchVideoItem(item);
+    setVisPlaying(true);
+    setVisTime(0);
+    setVisDuration(0);
+    setVisRate(1);
+    setPlayCounts((prev) => {
+      const next = { ...prev, [item.id]: (prev[item.id] || 0) + 1 };
+      localStorage.setItem("kstudio_plays", JSON.stringify(next));
+      return next;
+    });
+  };
+
   const openItemPreview = (item: Creation) => {
     if (item.category === "Lyrics" || item.category === "Poetry") {
       setReadItem(item);
@@ -1189,16 +1191,7 @@ export default function Home() {
       return;
     }
     if (item.category === "Visualiser") {
-      if (currentTrack && isPlaying) {
-        audioRef.current?.pause();
-        setIsPlaying(false);
-      }
-      setWatchVideoItem(item);
-      setPlayCounts((prev) => {
-        const next = { ...prev, [item.id]: (prev[item.id] || 0) + 1 };
-        localStorage.setItem("kstudio_plays", JSON.stringify(next));
-        return next;
-      });
+      openVisualiserPlayer(item);
       return;
     }
     playTrack(item);
@@ -1505,13 +1498,14 @@ export default function Home() {
   const royaltyFreeItems = useMemo(() => creations.filter(isRoyaltyFreeItem), [creations]);
 
   const trendingArtists = useMemo(() => {
-    const map = new Map<string, { name: string; slug: string; count: number; score: number }>();
+    const map = new Map<string, { name: string; slug: string; count: number; score: number; avatar: string | null }>();
     for (const item of creations) {
       const name = getArtistDisplayName(item);
       const slug = getArtistSlug(item);
-      const existing = map.get(slug) || { name, slug, count: 0, score: 0 };
+      const existing = map.get(slug) || { name, slug, count: 0, score: 0, avatar: item.thumbnail_url || null };
       existing.count += 1;
       existing.score += (playCounts[item.id] || 1) + (likedIds.includes(item.id) ? 3 : 0);
+      if (!existing.avatar && item.thumbnail_url) existing.avatar = item.thumbnail_url;
       map.set(slug, existing);
     }
     return Array.from(map.values()).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -1845,41 +1839,12 @@ export default function Home() {
         });
         return;
       } catch {
-        // Fallback to copy
+        // Fallback
       }
     }
     await navigator.clipboard.writeText(shareUrl);
     setCopiedId(item.id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleDownload = (item: Creation) => {
-    if (!requireAuth()) return;
-    if (!canDownloadItem(item)) {
-      showNotice("Purchase this item first to unlock download.");
-      return;
-    }
-    if ((item.category === "Lyrics" || item.category === "Poetry") && item.lyrics_text) {
-      const blob = new Blob([`${item.title}\n\n${item.lyrics_text}`], {
-        type: "text/plain;charset=utf-8",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${item.title}.txt`;
-      a.click();
-      URL.revokeObjectURL(url);
-      return;
-    }
-    if (item.file_url) {
-      const a = document.createElement("a");
-      a.href = item.file_url;
-      a.download = item.title;
-      a.target = "_blank";
-      a.click();
-    } else {
-      showNotice("No downloadable file is available for this item.");
-    }
   };
 
   const getCategoryIcon = (category: string) => {
@@ -1905,7 +1870,6 @@ export default function Home() {
     const artistName = getArtistDisplayName(item);
     const artistSlug = getArtistSlug(item);
     const royaltyFree = isRoyaltyFreeItem(item);
-    const unlockedDownload = canDownloadItem(item);
 
     return (
       <div
@@ -1914,7 +1878,7 @@ export default function Home() {
       >
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-0.5 sm:mb-2 sm:gap-1">
-            <span className={`truncate rounded-full border border-current/20 px-1.5 py-0.5 text-[7px] font-semibold sm:px-2 sm:text-[10px] ${theme.accentText}`}>
+            <span className={`truncate rounded-full border border-current/20 px-1.5 py-0.5 text-[8px] font-semibold sm:px-2 sm:text-[10px] ${theme.accentText}`}>
               {item.category}
             </span>
             <div className="flex items-center gap-1 sm:gap-1.5">
@@ -1924,7 +1888,7 @@ export default function Home() {
                   title="Edit Upload"
                   className={`${theme.subtleText} transition hover:opacity-80`}
                 >
-                  <Pencil className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" />
+                  <Pencil className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 </button>
               )}
               <button
@@ -1933,7 +1897,7 @@ export default function Home() {
                 className="transition hover:scale-110"
               >
                 <Heart
-                  className={`h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 ${
+                  className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${
                     isLiked
                       ? "fill-rose-500 text-rose-500"
                       : `${theme.subtleText} hover:text-rose-400`
@@ -1972,40 +1936,40 @@ export default function Home() {
                 <button
                   onClick={() => setReadItem(item)}
                   title="Read"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
                 >
-                  <BookOpen className="h-3 w-3 sm:h-4 sm:w-4" />
+                  <BookOpen className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
               ) : item.category === "Cover Art" ? (
                 <button
                   onClick={() => setViewImageItem(item)}
                   title="View"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
                 >
-                  <Eye className="h-3 w-3 sm:h-4 sm:w-4" />
+                  <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
               ) : item.category === "Visualiser" ? (
                 <button
-                  onClick={() => openItemPreview(item)}
-                  title="Play Video"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
+                  onClick={() => openVisualiserPlayer(item)}
+                  title="Play Visualiser"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/90 sm:h-9 sm:w-9"
                 >
-                  <Play className="h-3 w-3 fill-white pl-0.5 sm:h-4 sm:w-4" />
+                  <Play className="h-3.5 w-3.5 fill-white pl-0.5 sm:h-4 sm:w-4" />
                 </button>
               ) : (
                 <button
                   onClick={() => playTrack(item)}
                   title={isThisPlaying ? "Pause" : "Play"}
-                  className={`flex h-6 w-6 items-center justify-center rounded-full backdrop-blur-sm transition hover:scale-110 sm:h-9 sm:w-9 ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-sm transition hover:scale-110 sm:h-9 sm:w-9 ${
                     isThisPlaying
                       ? theme.accentBg
                       : "bg-black/70 text-white hover:bg-black/90"
                   }`}
                 >
                   {isThisPlaying ? (
-                    <Pause className="h-3 w-3 fill-current sm:h-4 sm:w-4" />
+                    <Pause className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
                   ) : (
-                    <Play className="h-3 w-3 fill-current pl-0.5 sm:h-4 sm:w-4" />
+                    <Play className="h-3.5 w-3.5 fill-current pl-0.5 sm:h-4 sm:w-4" />
                   )}
                 </button>
               )}
@@ -2015,7 +1979,7 @@ export default function Home() {
               (item.category === "Beat" ||
                 item.category === "Composition" ||
                 item.category === "Sample Pack") && (
-                <span className="absolute bottom-1 right-1 inline rounded-full bg-black/75 px-1.5 py-0.5 text-[7px] font-medium text-white backdrop-blur-sm sm:bottom-2 sm:right-2 sm:px-2 sm:text-[10px]">
+                <span className="absolute bottom-1 right-1 inline rounded-full bg-black/75 px-1.5 py-0.5 text-[8px] font-medium text-white backdrop-blur-sm sm:bottom-2 sm:right-2 sm:px-2 sm:text-[10px]">
                   {item.bpm} BPM
                 </span>
               )}
@@ -2023,51 +1987,36 @@ export default function Home() {
 
           <div className="flex items-center justify-between gap-1">
             <Link href={`/item/${item.id}`} className="min-w-0 flex-1 hover:underline">
-              <h2 className="truncate text-[8px] font-bold leading-tight sm:text-sm">
+              <h2 className="truncate text-[10px] font-bold leading-tight sm:text-sm">
                 {item.title}
               </h2>
             </Link>
-            <p className={`shrink-0 text-[8px] font-normal leading-tight sm:text-xs sm:font-medium ${theme.accentText}`}>
+            <p className={`shrink-0 text-[10px] font-semibold leading-tight sm:text-xs ${theme.accentText}`}>
               {royaltyFree ? "Free" : `₹${item.price}`}
             </p>
           </div>
 
           <Link
             href={`/artist/${encodeURIComponent(artistSlug)}`}
-            className={`mt-0.5 block truncate text-[7px] font-medium hover:underline sm:text-[11px] ${theme.subtleText}`}
+            className={`mt-0.5 block truncate text-[9px] font-medium hover:underline sm:text-[11px] ${theme.subtleText}`}
           >
             {artistName}
           </Link>
-
-          {(item.mood || item.key_scale) && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {item.mood && (
-                <span className={`rounded bg-white/10 px-1.5 py-0.5 text-[8px] ${theme.subtleText}`}>
-                  {item.mood}
-                </span>
-              )}
-              {item.key_scale && (
-                <span className={`rounded bg-white/10 px-1.5 py-0.5 text-[8px] ${theme.subtleText}`}>
-                  {item.key_scale}
-                </span>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="mt-1.5 flex items-center justify-between gap-0.5 border-t border-current/10 pt-1.5 sm:mt-2.5 sm:gap-1 sm:pt-2">
           <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
             {royaltyFree ? (
-              <button
-                onClick={() => handleDownload(item)}
-                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[7px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
+              <Link
+                href={`/item/${item.id}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[8px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
               >
                 Get
-              </button>
+              </Link>
             ) : item.rights === "Bidding" ? (
               <button
                 onClick={() => openOrderModal(item)}
-                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[7px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[8px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
               >
                 Bid
               </button>
@@ -2083,7 +2032,7 @@ export default function Home() {
                 amountInRupees={Number(item.price)}
                 orderType={`buy_${item.id}`}
                 onBeforeOpen={() => requireAuth()}
-                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[7px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[8px] font-bold transition sm:px-2.5 sm:py-1 sm:text-[10px] ${theme.accentBg} ${theme.accentHover}`}
                 onSuccess={() => savePaidOrder(item, Number(item.price), `buy_${item.id}`)}
               >
                 Buy
@@ -2093,7 +2042,7 @@ export default function Home() {
               <button
                 onClick={() => openCollabModal(item, "pitch")}
                 title="Compose"
-                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[7px] font-bold transition sm:px-2 sm:py-1 sm:text-[10px] ${theme.buttonOutline}`}
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[8px] font-bold transition sm:px-2 sm:py-1 sm:text-[10px] ${theme.buttonOutline}`}
               >
                 <Music className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                 <span className="hidden sm:inline">Compose</span>
@@ -2102,7 +2051,7 @@ export default function Home() {
               <button
                 onClick={() => openCollabModal(item, "collab")}
                 title="Collab"
-                className={`inline-flex shrink-0 rounded-full border p-0.5 transition sm:p-1.5 ${theme.buttonOutline}`}
+                className={`inline-flex shrink-0 rounded-full border p-1 transition sm:p-1.5 ${theme.buttonOutline}`}
               >
                 <Handshake className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               </button>
@@ -2110,7 +2059,7 @@ export default function Home() {
             <button
               onClick={() => addToCart(item)}
               title="Add to Cart"
-              className={`inline-flex shrink-0 rounded-full border p-0.5 transition sm:p-1.5 ${theme.buttonOutline}`}
+              className={`inline-flex shrink-0 rounded-full border p-1 transition sm:p-1.5 ${theme.buttonOutline}`}
             >
               <ShoppingCart className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
             </button>
@@ -2121,14 +2070,15 @@ export default function Home() {
               type="button"
               onClick={() => setOpenMenuKey(isMenuOpen ? null : rowKey)}
               title="More options"
-              className={`inline-flex rounded-full border p-0.5 transition sm:p-1 ${theme.buttonOutline}`}
+              className={`inline-flex rounded-full border p-1 transition sm:p-1 ${theme.buttonOutline}`}
             >
-              <MoreVertical className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" />
+              <MoreVertical className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             </button>
 
+            {/* Pop-up below & right of card, clamped within viewport */}
             {isMenuOpen && (
               <div
-                className={`fixed bottom-20 right-3 z-[999] w-40 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl sm:absolute sm:bottom-full sm:right-0 sm:top-auto sm:mb-1.5 ${theme.dropdownBg}`}
+                className={`absolute right-0 top-full z-[999] mt-1.5 w-40 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
               >
                 <Link
                   href={`/item/${item.id}`}
@@ -2151,19 +2101,6 @@ export default function Home() {
                   <MessageSquare className="h-3.5 w-3.5" />
                   DM Artist
                 </button>
-                {unlockedDownload && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleDownload(item);
-                      setOpenMenuKey(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2186,6 +2123,42 @@ export default function Home() {
       </div>
     );
   };
+
+  const renderArtistCard = (
+    artist: { name: string; slug: string; count: number; score: number; avatar: string | null },
+    i: number
+  ) => (
+    <Link
+      key={`artist-${artist.slug}`}
+      href={`/artist/${encodeURIComponent(artist.slug)}`}
+      className={`flex h-full flex-col items-center justify-between rounded-xl border p-2.5 text-center transition ${theme.cardBg} ${theme.cardBorder}`}
+    >
+      <div className="flex w-full items-center justify-between">
+        <span className={`rounded-full border border-current/20 px-1.5 py-0.5 text-[8px] font-bold sm:text-[10px] ${theme.accentText}`}>
+          Artist
+        </span>
+        <span className={`text-[9px] font-bold ${theme.subtleText}`}>#{i + 1}</span>
+      </div>
+
+      <div className="my-2.5 flex flex-col items-center">
+        <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-current/30 bg-black/30 sm:h-24 sm:w-24">
+          {artist.avatar ? (
+            <img src={artist.avatar} alt={artist.name} className="h-full w-full object-cover" />
+          ) : (
+            <span className={`text-xl font-extrabold ${theme.accentText}`}>
+              {artist.name.slice(0, 2).toUpperCase()}
+            </span>
+          )}
+        </div>
+        <p className="mt-2 max-w-full truncate text-xs font-bold sm:text-sm">{artist.name}</p>
+        <p className={`text-[10px] ${theme.subtleText}`}>{artist.count} uploads</p>
+      </div>
+
+      <span className={`w-full rounded-full border border-current/20 py-1 text-[10px] font-bold ${theme.accentText}`}>
+        View Profile
+      </span>
+    </Link>
+  );
 
   const filterMenus = [
     { id: "genre", label: "Genre", options: GENRE_OPTIONS, selected: selectedGenres, setter: setSelectedGenres },
@@ -2213,11 +2186,11 @@ export default function Home() {
 
       {/* Navbar */}
       <nav className={`sticky top-0 z-30 border-b backdrop-blur ${theme.navBg}`}>
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
-          <div className="flex items-center gap-2 text-lg font-bold sm:text-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:px-4">
+          <Link href="/" className="flex items-center gap-2 text-lg font-bold sm:text-xl">
             <Sparkles className={`h-6 w-6 ${theme.accentText}`} />
             <span>Fanqart</span>
-          </div>
+          </Link>
 
           <div className={`hidden max-w-sm flex-1 items-center gap-2 rounded-full border px-4 py-2 md:flex ${theme.inputBg}`}>
             <Search className="h-4 w-4 opacity-60" />
@@ -2230,7 +2203,7 @@ export default function Home() {
             />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3" data-dismiss-root>
+          <div className="flex items-center gap-1.5 sm:gap-3" data-dismiss-root>
             <button
               onClick={cycleTheme}
               title={`Theme: ${theme.name}`}
@@ -2252,7 +2225,7 @@ export default function Home() {
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            {/* Bug Report Icon (arrow removed) */}
+            {/* Bug Icon only */}
             <button
               onClick={() => setShowPerksModal(true)}
               title="Bug Report & Upgrade Perks"
@@ -2734,7 +2707,7 @@ export default function Home() {
                                 type="checkbox"
                                 checked={menu.selected.includes(opt)}
                                 onChange={() => toggleFilterOption(opt, menu.selected, menu.setter)}
-                                className="h-3.5 w-3.5 rounded accent-blue-500"
+                                className="h-3.5 w-3.5 rounded accent-emerald-500"
                               />
                               <span>{opt}</span>
                             </label>
@@ -2761,36 +2734,43 @@ export default function Home() {
               <div className="space-y-4">
                 <ItemRowCarousel title="Top Picks" items={topPicksItems} onSeeAll={() => setDiscoveryView({ title: "Top Picks", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "top")} />
                 <ItemRowCarousel title="Trending" items={trendingItems} onSeeAll={() => setDiscoveryView({ title: "Trending", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "trend")} />
+
+                {/* Trending Artists as item cards with circular avatar */}
+                <ItemRowCarousel
+                  title="Trending Artists"
+                  items={trendingArtists.map((a, idx) => ({
+                    id: -(idx + 1),
+                    title: a.name,
+                    category: "Artist",
+                    price: 0,
+                    bpm: null,
+                    key_scale: null,
+                    mood: null,
+                    lyrics_text: null,
+                    rights: "Artist",
+                    file_url: null,
+                    thumbnail_url: a.avatar,
+                    created_at: "",
+                    artist_name: a.name,
+                    user_id: a.slug,
+                  }))}
+                  onSeeAll={() => {
+                    if (trendingArtists[0]) {
+                      router.push(`/artist/${encodeURIComponent(trendingArtists[0].slug)}`);
+                    }
+                  }}
+                  renderCard={(fakeItem) => {
+                    const idx = Math.abs(fakeItem.id) - 1;
+                    const artist = trendingArtists[idx];
+                    if (!artist) return null;
+                    return renderArtistCard(artist, idx);
+                  }}
+                />
+
                 <ItemRowCarousel title="Top 10 of the Week" items={top10WeeklyItems} onSeeAll={() => setDiscoveryView({ title: "Top 10 of the Week", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "wk10")} />
                 <ItemRowCarousel title="Royalty-Free" items={royaltyFreeItems} onSeeAll={() => setDiscoveryView({ title: "Royalty-Free", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "rf")} />
                 <ItemRowCarousel title="Recommended for You" items={recommendedItems} onSeeAll={() => setDiscoveryView({ title: "Recommended for You", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "rec")} />
                 <ItemRowCarousel title="New" items={newItems} onSeeAll={() => setDiscoveryView({ title: "New", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "new")} />
-
-                {/* Trending Artists (Circular Profile Cards) */}
-                <div className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-base font-extrabold sm:text-lg">Trending Artists</h2>
-                    <span className={`text-xs ${theme.subtleText}`}>Click to open profile</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {trendingArtists.map((artist, i) => (
-                      <Link
-                        key={artist.slug}
-                        href={`/artist/${encodeURIComponent(artist.slug)}`}
-                        className={`flex flex-col items-center rounded-2xl border px-3 py-4 text-center transition ${theme.buttonOutline}`}
-                      >
-                        <div className={`flex h-16 w-16 items-center justify-center rounded-full border-2 border-current/30 bg-black/25 text-lg font-extrabold ${theme.accentText}`}>
-                          {artist.name.slice(0, 2).toUpperCase()}
-                        </div>
-                        <span className={`mt-2 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold ${theme.accentText}`}>
-                          #{i + 1} Trending
-                        </span>
-                        <p className="mt-1.5 w-full truncate text-sm font-bold">{artist.name}</p>
-                        <p className={`text-[11px] ${theme.subtleText}`}>{artist.count} uploads</p>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
 
                 {/* Best Collaborators Got Funding */}
                 <div className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
@@ -3106,7 +3086,7 @@ export default function Home() {
               setCurrentTime(t);
               if (audioRef.current) audioRef.current.currentTime = t;
             }}
-            className="block h-1 w-full cursor-pointer accent-blue-500"
+            className="block h-1 w-full cursor-pointer accent-emerald-500"
           />
 
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
@@ -3146,7 +3126,7 @@ export default function Home() {
             <div className="flex items-center gap-3">
               <div className="hidden items-center gap-2 lg:flex">
                 <button onClick={toggleMute}>{isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-                <input type="range" min={0} max={1} step={0.05} value={isMuted ? 0 : volume} onChange={(e) => handleVolumeChange(Number(e.target.value))} className="h-1 w-20 cursor-pointer accent-blue-500" />
+                <input type="range" min={0} max={1} step={0.05} value={isMuted ? 0 : volume} onChange={(e) => handleVolumeChange(Number(e.target.value))} className="h-1 w-20 cursor-pointer accent-emerald-500" />
               </div>
               <button onClick={() => openOrderModal(currentTrack)} className={`rounded-full px-4 py-2 text-xs font-extrabold ${theme.accentBg}`}>₹{currentTrack.price}</button>
             </div>
@@ -3332,10 +3312,180 @@ export default function Home() {
         </div>
       )}
 
+      {/* Custom Fanqart Visualiser Player */}
       {watchVideoItem && (
-        <div onClick={() => setWatchVideoItem(null)} className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black">
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white"><h2 className="text-lg font-extrabold">{watchVideoItem.title}</h2><button onClick={() => setWatchVideoItem(null)} className="flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold hover:bg-white/10"><X className="h-4 w-4" />Close</button></div>
-          <div className="flex flex-1 items-center justify-center p-4 sm:p-8">{watchVideoItem.file_url && <video src={watchVideoItem.file_url} controls autoPlay className="max-h-[82vh] max-w-full rounded-xl bg-black shadow-2xl" />}</div>
+        <div
+          onClick={() => setWatchVideoItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-6 backdrop-blur-md"
+        >
+          <div
+            ref={visualiserStageRef}
+            onClick={(e) => e.stopPropagation()}
+            className={`flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border shadow-2xl ${theme.solidDrawerBg}`}
+          >
+            <div className="flex items-center justify-between border-b border-current/15 px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${theme.accentText}`}>
+                  Fanqart Visualiser Player
+                </span>
+                <h2 className="truncate text-base font-extrabold sm:text-lg">{watchVideoItem.title}</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/item/${watchVideoItem.id}`}
+                  onClick={() => setWatchVideoItem(null)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-bold ${theme.buttonOutline}`}
+                >
+                  Details
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setWatchVideoItem(null)}
+                  className={`rounded-full border p-2 ${theme.buttonOutline}`}
+                  aria-label="Close visualiser"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative flex aspect-video w-full items-center justify-center bg-black">
+              {watchVideoItem.file_url ? (
+                <video
+                  ref={visualiserVideoRef}
+                  src={watchVideoItem.file_url}
+                  autoPlay
+                  loop={visLoop}
+                  playsInline
+                  controls={false}
+                  disablePictureInPicture
+                  controlsList="nodownload nofullscreen noremoteplayback"
+                  onTimeUpdate={() => setVisTime(visualiserVideoRef.current?.currentTime || 0)}
+                  onLoadedMetadata={() => {
+                    const el = visualiserVideoRef.current;
+                    if (!el) return;
+                    setVisDuration(el.duration || 0);
+                    el.playbackRate = visRate;
+                    el.volume = visMuted ? 0 : visVolume;
+                  }}
+                  onPlay={() => setVisPlaying(true)}
+                  onPause={() => setVisPlaying(false)}
+                  onClick={() => {
+                    const el = visualiserVideoRef.current;
+                    if (!el) return;
+                    if (el.paused) el.play().catch(() => {});
+                    else el.pause();
+                  }}
+                  className="h-full w-full cursor-pointer object-contain"
+                />
+              ) : (
+                <p className="text-sm text-zinc-400">No visualiser video available.</p>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-current/15 px-4 py-3.5 sm:px-6">
+              <input
+                type="range"
+                min={0}
+                max={visDuration || 100}
+                value={visTime}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  setVisTime(t);
+                  if (visualiserVideoRef.current) visualiserVideoRef.current.currentTime = t;
+                }}
+                className="h-1.5 w-full cursor-pointer accent-emerald-500"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = visualiserVideoRef.current;
+                      if (!el) return;
+                      if (el.paused) el.play().catch(() => {});
+                      else el.pause();
+                    }}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full ${theme.accentBg}`}
+                  >
+                    {visPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 pl-0.5" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !visMuted;
+                      setVisMuted(next);
+                      if (visualiserVideoRef.current) {
+                        visualiserVideoRef.current.volume = next ? 0 : visVolume;
+                      }
+                    }}
+                    className={`rounded-full border p-2 ${theme.buttonOutline}`}
+                  >
+                    {visMuted || visVolume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  </button>
+
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={visMuted ? 0 : visVolume}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setVisVolume(v);
+                      setVisMuted(v === 0);
+                      if (visualiserVideoRef.current) visualiserVideoRef.current.volume = v;
+                    }}
+                    className="hidden h-1 w-20 cursor-pointer accent-emerald-500 sm:block"
+                  />
+
+                  <span className={`text-xs ${theme.subtleText}`}>
+                    {formatTime(visTime)} / {formatTime(visDuration)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisLoop((prev) => !prev)}
+                    className={`rounded-full border px-3 py-1 text-xs font-bold ${visLoop ? theme.accentBg : theme.buttonOutline}`}
+                  >
+                    Loop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rates = [1, 1.25, 1.5, 0.75];
+                      const nextRate = rates[(rates.indexOf(visRate) + 1) % rates.length];
+                      setVisRate(nextRate);
+                      if (visualiserVideoRef.current) visualiserVideoRef.current.playbackRate = nextRate;
+                    }}
+                    className={`rounded-full border px-3 py-1 text-xs font-bold ${theme.buttonOutline}`}
+                  >
+                    {visRate}x
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const stage = visualiserStageRef.current;
+                      if (!stage) return;
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      } else {
+                        stage.requestFullscreen?.().catch(() => {});
+                      }
+                    }}
+                    className={`rounded-full border p-2 ${theme.buttonOutline}`}
+                    title="Stage Fullscreen"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

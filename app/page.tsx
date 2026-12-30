@@ -133,7 +133,7 @@ type LicenseTier = {
   masterRecordings: string;
 };
 
-type ThemeKey = "midnight" | "gold" | "purple" | "pink" | "emerald" | "white";
+type ThemeKey = "midnight" | "gold" | "purple" | "pink" | "white" | "emerald";
 type PlayMode = "order" | "repeat" | "shuffle";
 type PaymentMethod = "upi" | "qr" | "card" | "netbanking";
 type PlaylistStyle =
@@ -159,7 +159,7 @@ type DiscoveryView = {
   style: PlaylistStyle;
 };
 
-const THEME_CYCLE: ThemeKey[] = ["midnight", "gold", "purple", "pink", "emerald"];
+const THEME_CYCLE: ThemeKey[] = ["midnight", "gold", "purple", "pink", "white"];
 
 const CATEGORIES = [
   "All",
@@ -424,24 +424,6 @@ const THEMES: Record<
     chipInactive: "border-pink-900/60 bg-black/25 text-pink-200 hover:border-pink-500/60",
     buttonOutline: "border-pink-800/70 bg-black/25 text-pink-100 hover:border-pink-400",
   },
-  emerald: {
-    name: "Emerald Studio",
-    isLight: false,
-    bg: "bg-[#051612] text-emerald-50",
-    navBg: "bg-[#08211b]/95 border-emerald-900/60",
-    cardBg: "bg-[#0d2d25]",
-    cardBorder: "border-emerald-900/50 hover:border-emerald-500/70",
-    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-200/50",
-    dropdownBg: "bg-[#10382e] border-emerald-700/70 text-emerald-50",
-    solidDrawerBg: "bg-[#08211b] border-emerald-800/80 text-emerald-50",
-    subtleText: "text-emerald-200/75",
-    accentText: "text-emerald-400",
-    accentBg: "bg-emerald-500 text-slate-950",
-    accentHover: "hover:bg-emerald-400",
-    playerBg: "bg-[#08211b]/95 border-emerald-900/60",
-    chipInactive: "border-emerald-900/60 bg-black/25 text-emerald-200 hover:border-emerald-500/60",
-    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
-  },
   white: {
     name: "Light White",
     isLight: true,
@@ -460,11 +442,28 @@ const THEMES: Record<
     chipInactive: "border-slate-300 bg-white text-slate-700 hover:border-slate-500",
     buttonOutline: "border-slate-300 bg-slate-50 text-slate-800 hover:border-slate-500",
   },
+  emerald: {
+    name: "Emerald Studio",
+    isLight: false,
+    bg: "bg-[#051612] text-emerald-50",
+    navBg: "bg-[#08211b]/95 border-emerald-900/60",
+    cardBg: "bg-[#0d2d25]",
+    cardBorder: "border-emerald-900/50 hover:border-emerald-500/70",
+    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-200/50",
+    dropdownBg: "bg-[#10382e] border-emerald-700/70 text-emerald-50",
+    solidDrawerBg: "bg-[#08211b] border-emerald-800/80 text-emerald-50",
+    subtleText: "text-emerald-200/75",
+    accentText: "text-emerald-400",
+    accentBg: "bg-emerald-500 text-slate-950",
+    accentHover: "hover:bg-emerald-400",
+    playerBg: "bg-[#08211b]/95 border-emerald-900/60",
+    chipInactive: "border-emerald-900/60 bg-black/25 text-emerald-200 hover:border-emerald-500/60",
+    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
+  },
 };
 
 function normalizeThemeKey(raw: string | null): ThemeKey {
-  if (!raw) return "midnight";
-  if (raw === "beat22") return "midnight";
+  if (!raw || raw === "beat22") return "midnight";
   if (raw in THEMES) return raw as ThemeKey;
   return "midnight";
 }
@@ -640,6 +639,30 @@ export default function Home() {
   const [editThumbProgress, setEditThumbProgress] = useState(0);
   const [editThumbUploading, setEditThumbUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedCat = sessionStorage.getItem("fanqart_cat");
+      const savedCol = sessionStorage.getItem("fanqart_col");
+      if (savedCat) setSelectedCategory(savedCat);
+      if (savedCol) setDiscoveryView(JSON.parse(savedCol));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("fanqart_cat", selectedCategory);
+      if (discoveryView) {
+        sessionStorage.setItem("fanqart_col", JSON.stringify(discoveryView));
+      } else {
+        sessionStorage.removeItem("fanqart_col");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedCategory, discoveryView]);
 
   useEffect(() => {
     try {
@@ -1025,6 +1048,14 @@ export default function Home() {
     const idx = THEME_CYCLE.indexOf(themeKey);
     const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
     setThemeKey(next);
+    try {
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("fanqart_theme", next);
+      localStorage.setItem("kstudio_theme", next);
+    } catch {
+      // ignore storage errors
+    }
+    showNotice(`Theme: ${THEMES[next].name}`);
   };
 
   const cyclePlayMode = () => {
@@ -2097,7 +2128,7 @@ export default function Home() {
 
             {isMenuOpen && (
               <div
-                className={`absolute right-0 top-full z-50 mt-1.5 w-36 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
+                className={`fixed bottom-20 right-3 z-[999] w-40 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl sm:absolute sm:bottom-full sm:right-0 sm:top-auto sm:mb-1.5 ${theme.dropdownBg}`}
               >
                 <Link
                   href={`/item/${item.id}`}
@@ -2522,7 +2553,10 @@ export default function Home() {
           <div className="mb-5 flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setDiscoveryView(null)}
+              onClick={() => {
+                setDiscoveryView(null);
+                if (window.history.length > 1) router.back();
+              }}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${theme.buttonOutline}`}
             >
               <ArrowLeft className="h-4 w-4" />
@@ -2732,17 +2766,26 @@ export default function Home() {
                 <ItemRowCarousel title="Recommended for You" items={recommendedItems} onSeeAll={() => setDiscoveryView({ title: "Recommended for You", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "rec")} />
                 <ItemRowCarousel title="New" items={newItems} onSeeAll={() => setDiscoveryView({ title: "New", style: "Curated Mix" })} renderCard={(item) => renderItemCard(item, "new")} />
 
-                {/* Trending Artists */}
+                {/* Trending Artists (Circular Profile Cards) */}
                 <div className={`rounded-2xl border p-4 sm:p-5 ${theme.cardBg} ${theme.cardBorder}`}>
                   <div className="mb-3 flex items-center justify-between">
                     <h2 className="text-base font-extrabold sm:text-lg">Trending Artists</h2>
                     <span className={`text-xs ${theme.subtleText}`}>Click to open profile</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {trendingArtists.map((artist, i) => (
-                      <Link key={artist.slug} href={`/artist/${encodeURIComponent(artist.slug)}`} className={`rounded-xl border p-3 transition ${theme.buttonOutline}`}>
-                        <p className={`text-[10px] font-bold ${theme.accentText}`}>#{i + 1} Trending</p>
-                        <p className="mt-0.5 truncate text-sm font-bold">{artist.name}</p>
+                      <Link
+                        key={artist.slug}
+                        href={`/artist/${encodeURIComponent(artist.slug)}`}
+                        className={`flex flex-col items-center rounded-2xl border px-3 py-4 text-center transition ${theme.buttonOutline}`}
+                      >
+                        <div className={`flex h-16 w-16 items-center justify-center rounded-full border-2 border-current/30 bg-black/25 text-lg font-extrabold ${theme.accentText}`}>
+                          {artist.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <span className={`mt-2 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold ${theme.accentText}`}>
+                          #{i + 1} Trending
+                        </span>
+                        <p className="mt-1.5 w-full truncate text-sm font-bold">{artist.name}</p>
                         <p className={`text-[11px] ${theme.subtleText}`}>{artist.count} uploads</p>
                       </Link>
                     ))}

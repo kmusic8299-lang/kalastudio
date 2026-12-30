@@ -3,10 +3,21 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Mail, Lock, Phone, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  Mail,
+  Lock,
+  Phone,
+  Sparkles,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type ThemeKey = "beat22" | "gold" | "purple" | "white";
+type AuthMode = "login" | "signup" | "forgot" | "reset";
 
 const THEMES: Record<
   ThemeKey,
@@ -80,25 +91,43 @@ function formatPhoneE164(raw: string) {
   return `+${cleaned}`;
 }
 
+function getInitialMode(param: string | null): AuthMode {
+  if (param === "signup") return "signup";
+  if (param === "forgot") return "forgot";
+  if (param === "reset") return "reset";
+  return "login";
+}
+
 function AuthForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialMode = searchParams.get("mode") === "signup" ? "signup" : "login";
+  const initialMode = getInitialMode(searchParams.get("mode"));
 
   const [themeKey, setThemeKey] = useState<ThemeKey>("beat22");
   const theme = THEMES[themeKey];
 
-  const [mode, setMode] = useState<"login" | "signup">(initialMode);
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [selectedMethod, setSelectedMethod] = useState<"none" | "email" | "mobile">(
     initialMode === "signup" ? "none" : "email"
   );
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const clearStatus = () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  };
 
   useEffect(() => {
     try {
@@ -110,13 +139,60 @@ function AuthForm() {
   }, []);
 
   useEffect(() => {
-    const newMode = searchParams.get("mode") === "signup" ? "signup" : "login";
+    const newMode = getInitialMode(searchParams.get("mode"));
     setMode(newMode);
     setSelectedMethod(newMode === "signup" ? "none" : "email");
     setOtpSent(false);
+    clearStatus();
   }, [searchParams]);
 
+  // Listen for Supabase PASSWORD_RECOVERY and OAuth/email sign-in profile sync
+  useEffect(() => {
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setMode("reset");
+          setSelectedMethod("email");
+          clearStatus();
+          return;
+        }
+
+        if (event === "SIGNED_IN" && session?.user) {
+          const user = session.user;
+          const meta = user.user_metadata || {};
+          const displayName =
+            (typeof meta.full_name === "string" && meta.full_name) ||
+            (typeof meta.name === "string" && meta.name) ||
+            (user.email ? user.email.split("@")[0] : "");
+          const avatarUrl =
+            (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+            (typeof meta.picture === "string" && meta.picture) ||
+            null;
+
+          try {
+            await supabase.from("profiles").upsert(
+              {
+                id: user.id,
+                email: user.email || null,
+                display_name: displayName,
+                avatar_url: avatarUrl,
+              },
+              { onConflict: "id" }
+            );
+          } catch {
+            // ignore if profiles table is not yet created
+          }
+        }
+      }
+    );
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
   const handleOAuth = async (provider: "google" | "facebook") => {
+    clearStatus();
     setLoading(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
@@ -126,13 +202,15 @@ function AuthForm() {
     });
     if (error) {
       setLoading(false);
-      alert(`${provider} authentication error: ${error.message}`);
+      setErrorMsg(`${provider} authentication error: ${error.message}`);
     }
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearStatus();
     setLoading(true);
+
     if (mode === "signup") {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
@@ -143,12 +221,13 @@ function AuthForm() {
       });
       setLoading(false);
       if (error) {
-        alert("Sign up error: " + error.message);
+        setErrorMsg("Sign up error: " + error.message);
       } else if (data.session) {
         router.push("/");
       } else {
-        alert("Account created successfully! Please check your email to verify your account.");
-        router.push("/");
+        setSuccessMsg(
+          "Account created! Please check your email inbox to verify your account."
+        );
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({
@@ -156,28 +235,74 @@ function AuthForm() {
         password,
       });
       setLoading(false);
-      if (error) alert("Log in error: " + error.message);
+      if (error) setErrorMsg("Log in error: " + error.message);
       else router.push("/");
+    }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearStatus();
+    const cleanedEmail = email.trim();
+    if (!cleanedEmail) {
+      setErrorMsg("Please enter your email address.");
+      return;
+    }
+    setLoading(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanedEmail, {
+      redirectTo: `${window.location.origin}/login?mode=reset`,
+    });
+    setLoading(false);
+    if (error) {
+      setErrorMsg("Reset error: " + error.message);
+    } else {
+      setSuccessMsg(
+        "Password reset link sent! Check your email inbox (and spam folder)."
+      );
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearStatus();
+    if (password.length < 6) {
+      setErrorMsg("Password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setLoading(false);
+    if (error) {
+      setErrorMsg("Update password error: " + error.message);
+    } else {
+      setSuccessMsg("Password updated successfully! Redirecting to home...");
+      setTimeout(() => router.push("/"), 1500);
     }
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearStatus();
     const formattedPhone = formatPhoneE164(phone.trim());
     setLoading(true);
     const { error } = await supabase.auth.signInWithOtp({ phone: formattedPhone });
     setLoading(false);
     if (error) {
-      alert("SMS verification error: " + error.message);
+      setErrorMsg("SMS verification error: " + error.message);
     } else {
       setPhone(formattedPhone);
       setOtpSent(true);
-      alert("A 6-digit verification code has been sent to your mobile number.");
+      setSuccessMsg("A 6-digit verification code has been sent to your mobile.");
     }
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    clearStatus();
     const formattedPhone = formatPhoneE164(phone.trim());
     setLoading(true);
     const { error } = await supabase.auth.verifyOtp({
@@ -186,14 +311,19 @@ function AuthForm() {
       type: "sms",
     });
     setLoading(false);
-    if (error) alert("Verification error: " + error.message);
+    if (error) setErrorMsg("Verification error: " + error.message);
     else router.push("/");
   };
 
   return (
-    <main className={`flex min-h-screen flex-col items-center justify-center px-4 py-10 transition-colors duration-300 ${theme.bg}`}>
+    <main
+      className={`flex min-h-screen flex-col items-center justify-center px-4 py-10 transition-colors duration-300 ${theme.bg}`}
+    >
       <div className="mb-6 flex w-full max-w-md items-center justify-between">
-        <Link href="/" className={`flex items-center gap-2 text-sm transition hover:opacity-80 ${theme.subtleText}`}>
+        <Link
+          href="/"
+          className={`flex items-center gap-2 text-sm transition hover:opacity-80 ${theme.subtleText}`}
+        >
           <ArrowLeft className="h-4 w-4" />
           Back to Home
         </Link>
@@ -203,17 +333,127 @@ function AuthForm() {
         </div>
       </div>
 
-      <div className={`w-full max-w-md rounded-2xl border p-7 shadow-2xl ${theme.cardBg} ${theme.cardBorder}`}>
+      <div
+        className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl sm:p-7 ${theme.cardBg} ${theme.cardBorder}`}
+      >
         <h1 className="text-2xl font-extrabold">
-          {mode === "signup" ? "Create Your Account" : "Welcome Back"}
+          {mode === "signup"
+            ? "Create Your Account"
+            : mode === "forgot"
+            ? "Reset Your Password"
+            : mode === "reset"
+            ? "Set New Password"
+            : "Welcome Back"}
         </h1>
         <p className={`mt-1 text-sm ${theme.subtleText}`}>
           {mode === "signup"
             ? "Choose how you would like to sign up for K Studio."
+            : mode === "forgot"
+            ? "Enter your email and we will send a password reset link."
+            : mode === "reset"
+            ? "Enter your new password below."
             : "Log in to your K Studio account."}
         </p>
 
-        {mode === "signup" && selectedMethod === "none" ? (
+        {errorMsg && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-400">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-400">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {/* FORGOT PASSWORD */}
+        {mode === "forgot" ? (
+          <form onSubmit={handleForgotPassword} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">Email Address</label>
+              <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 ${theme.inputBg}`}>
+                <Mail className="h-4 w-4 opacity-60" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full bg-transparent text-sm outline-none"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className={`w-full rounded-xl py-3 text-sm font-bold transition disabled:opacity-50 ${theme.accentBg} ${theme.accentHover}`}
+            >
+              {loading ? "Sending link..." : "Send Reset Link"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setSelectedMethod("email");
+                clearStatus();
+              }}
+              className={`w-full text-center text-xs font-semibold hover:underline ${theme.accentText}`}
+            >
+              ← Back to Log In
+            </button>
+          </form>
+        ) : mode === "reset" ? (
+          /* SET NEW PASSWORD */
+          <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">New Password</label>
+              <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 ${theme.inputBg}`}>
+                <Lock className="h-4 w-4 opacity-60" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  className="w-full bg-transparent text-sm outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  className="opacity-70 hover:opacity-100"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">Confirm New Password</label>
+              <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 ${theme.inputBg}`}>
+                <Lock className="h-4 w-4 opacity-60" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="w-full bg-transparent text-sm outline-none"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className={`w-full rounded-xl py-3 text-sm font-bold transition disabled:opacity-50 ${theme.accentBg} ${theme.accentHover}`}
+            >
+              {loading ? "Updating..." : "Update Password"}
+            </button>
+          </form>
+        ) : mode === "signup" && selectedMethod === "none" ? (
           <div className="mt-6 space-y-3">
             <button
               type="button"
@@ -234,7 +474,10 @@ function AuthForm() {
             <button
               type="button"
               disabled={loading}
-              onClick={() => setSelectedMethod("email")}
+              onClick={() => {
+                setSelectedMethod("email");
+                clearStatus();
+              }}
               className={`flex w-full items-center justify-center gap-2.5 rounded-xl border py-3 text-sm font-bold transition ${theme.buttonOutline}`}
             >
               <Mail className="h-4 w-4" />
@@ -243,7 +486,10 @@ function AuthForm() {
             <button
               type="button"
               disabled={loading}
-              onClick={() => setSelectedMethod("mobile")}
+              onClick={() => {
+                setSelectedMethod("mobile");
+                clearStatus();
+              }}
               className={`flex w-full items-center justify-center gap-2.5 rounded-xl border py-3 text-sm font-bold transition ${theme.buttonOutline}`}
             >
               <Phone className="h-4 w-4" />
@@ -258,6 +504,7 @@ function AuthForm() {
                 onClick={() => {
                   setSelectedMethod("none");
                   setOtpSent(false);
+                  clearStatus();
                 }}
                 className={`mb-4 text-xs font-semibold hover:underline ${theme.accentText}`}
               >
@@ -298,6 +545,7 @@ function AuthForm() {
                     onClick={() => {
                       setSelectedMethod("email");
                       setOtpSent(false);
+                      clearStatus();
                     }}
                     className={`rounded-lg py-2 text-xs font-bold transition ${
                       selectedMethod === "email" ? theme.accentBg : theme.subtleText
@@ -307,7 +555,10 @@ function AuthForm() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedMethod("mobile")}
+                    onClick={() => {
+                      setSelectedMethod("mobile");
+                      clearStatus();
+                    }}
                     className={`rounded-lg py-2 text-xs font-bold transition ${
                       selectedMethod === "mobile" ? theme.accentBg : theme.subtleText
                     }`}
@@ -336,11 +587,25 @@ function AuthForm() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold">Password</label>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold">Password</label>
+                    {mode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("forgot");
+                          clearStatus();
+                        }}
+                        className={`text-xs font-semibold hover:underline ${theme.accentText}`}
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
                   <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 ${theme.inputBg}`}>
                     <Lock className="h-4 w-4 opacity-60" />
                     <input
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       required
                       minLength={6}
                       value={password}
@@ -348,6 +613,13 @@ function AuthForm() {
                       placeholder="At least 6 characters"
                       className="w-full bg-transparent text-sm outline-none"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      className="opacity-70 hover:opacity-100"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
 
@@ -356,13 +628,19 @@ function AuthForm() {
                   disabled={loading}
                   className={`w-full rounded-xl py-3 text-sm font-bold transition disabled:opacity-50 ${theme.accentBg} ${theme.accentHover}`}
                 >
-                  {loading ? "Please wait..." : mode === "signup" ? "Create Account" : "Log In"}
+                  {loading
+                    ? "Please wait..."
+                    : mode === "signup"
+                    ? "Create Account"
+                    : "Log In"}
                 </button>
               </form>
             ) : !otpSent ? (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold">Mobile Number (10 digits or with +91)</label>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Mobile Number (10 digits or with +91)
+                  </label>
                   <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 ${theme.inputBg}`}>
                     <Phone className="h-4 w-4 opacity-60" />
                     <input
@@ -386,7 +664,9 @@ function AuthForm() {
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold">Enter 6-Digit Code</label>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Enter 6-Digit Code
+                  </label>
                   <input
                     type="text"
                     required
@@ -408,37 +688,41 @@ function AuthForm() {
           </div>
         )}
 
-        <p className={`mt-6 text-center text-xs ${theme.subtleText}`}>
-          {mode === "signup" ? (
-            <>
-              Already have an account?{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setSelectedMethod("email");
-                }}
-                className={`font-bold hover:underline ${theme.accentText}`}
-              >
-                Log In
-              </button>
-            </>
-          ) : (
-            <>
-              Don&apos;t have an account?{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("signup");
-                  setSelectedMethod("none");
-                }}
-                className={`font-bold hover:underline ${theme.accentText}`}
-              >
-                Sign Up
-              </button>
-            </>
-          )}
-        </p>
+        {(mode === "login" || mode === "signup") && (
+          <p className={`mt-6 text-center text-xs ${theme.subtleText}`}>
+            {mode === "signup" ? (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setSelectedMethod("email");
+                    clearStatus();
+                  }}
+                  className={`font-bold hover:underline ${theme.accentText}`}
+                >
+                  Log In
+                </button>
+              </>
+            ) : (
+              <>
+                Don&apos;t have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("signup");
+                    setSelectedMethod("none");
+                    clearStatus();
+                  }}
+                  className={`font-bold hover:underline ${theme.accentText}`}
+                >
+                  Sign Up
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </div>
     </main>
   );

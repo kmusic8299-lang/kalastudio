@@ -130,19 +130,6 @@ export default function PrivacyPage() {
             Effective Date: 30 December 2026 • Website: https://fanqart.com •
             Operated by Krishna Kumar Prajapati
           </p>
-          <p className="mt-4 text-xs leading-relaxed text-slate-300 sm:text-sm">
-            Welcome to Fanqart (&quot;Platform,&quot; &quot;we,&quot;
-            &quot;our,&quot; or &quot;us&quot;). We respect your privacy and are
-            committed to being transparent about how we collect, use, store,
-            share, and protect personal information when you visit
-            https://fanqart.com, create an account, upload creative works,
-            message other users, or make purchases.
-          </p>
-          <p className="mt-3 text-xs font-semibold leading-relaxed text-slate-200 sm:text-sm">
-            By accessing or using Fanqart, you acknowledge the practices
-            described in this Privacy and Cookies Policy. If you do not agree
-            with these practices, please discontinue use of the Platform.
-          </p>
         </header>
 
         <div className="space-y-4">

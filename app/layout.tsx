@@ -13,37 +13,37 @@ const geistMono = Geist_Mono({
 });
 
 const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://kalastudio-6hp8.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://fanqart.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "K Studio — Let the art come out of you",
-    template: "%s | K Studio",
+    default: "Fanqart — Let the art come out of you",
+    template: "%s | Fanqart",
   },
   description:
-    "Discover and buy original beats, lyrics, and creative assets directly from independent artists on K Studio.",
+    "Discover and license original beats, lyrics, poetry, compositions, cover art, visualizers, and sample packs on Fanqart.",
   openGraph: {
     type: "website",
     url: siteUrl,
-    siteName: "K Studio",
-    title: "K Studio — Let the art come out of you",
+    siteName: "Fanqart",
+    title: "Fanqart — Let the art come out of you",
     description:
-      "Discover and buy original beats, lyrics, and creative assets directly from independent artists.",
+      "Discover and license original beats, lyrics, poetry, compositions, cover art, visualizers, and sample packs.",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "K Studio",
+        alt: "Fanqart",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "K Studio — Let the art come out of you",
+    title: "Fanqart — Let the art come out of you",
     description:
-      "Discover and buy original beats, lyrics, and creative assets directly from independent artists.",
+      "Discover and license original beats, lyrics, poetry, compositions, cover art, visualizers, and sample packs.",
     images: ["/og-image.png"],
   },
   robots: {
@@ -52,12 +52,27 @@ export const metadata: Metadata = {
   },
 };
 
+const themeInitScript = `
+  try {
+    var t = localStorage.getItem("fanqart_theme") || localStorage.getItem("kstudio_theme") || "midnight";
+    if (t === "beat22") t = "midnight";
+    var valid = ["midnight", "gold", "purple", "pink", "emerald", "white"];
+    if (valid.indexOf(t) === -1) t = "midnight";
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-theme="midnight"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

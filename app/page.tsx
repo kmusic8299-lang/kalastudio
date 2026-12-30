@@ -63,10 +63,10 @@ import {
   KeyRound,
   MessageSquare,
   Bug,
-  ArrowUpCircle,
   Ban,
   Flag,
   Trophy,
+  ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -133,7 +133,7 @@ type LicenseTier = {
   masterRecordings: string;
 };
 
-type ThemeKey = "beat22" | "gold" | "purple" | "white";
+type ThemeKey = "midnight" | "gold" | "purple" | "pink" | "emerald" | "white";
 type PlayMode = "order" | "repeat" | "shuffle";
 type PaymentMethod = "upi" | "qr" | "card" | "netbanking";
 type PlaylistStyle =
@@ -158,6 +158,8 @@ type DiscoveryView = {
   title: CollectionTitle;
   style: PlaylistStyle;
 };
+
+const THEME_CYCLE: ThemeKey[] = ["midnight", "gold", "purple", "pink", "emerald"];
 
 const CATEGORIES = [
   "All",
@@ -280,7 +282,7 @@ const ALL_COLLECTIONS: { title: CollectionTitle; subtitle: string }[] = [
   { title: "Top 10 of the Week", subtitle: "Weekly breakout charts" },
   { title: "Royalty-Free", subtitle: "Clearance-friendly creative assets" },
   { title: "Recommended for You", subtitle: "Matched to your taste & saves" },
-  { title: "New", subtitle: "Latest uploads across K Studio" },
+  { title: "New", subtitle: "Latest uploads across Fanqart" },
 ];
 
 const SUBSCRIPTION_PLANS = [
@@ -350,7 +352,7 @@ const THEMES: Record<
     buttonOutline: string;
   }
 > = {
-  beat22: {
+  midnight: {
     name: "Midnight Blue",
     isLight: false,
     bg: "bg-[#050b1f] text-slate-100",
@@ -404,6 +406,42 @@ const THEMES: Record<
     chipInactive: "border-purple-900/60 bg-black/25 text-purple-200 hover:border-purple-500/60",
     buttonOutline: "border-purple-800/70 bg-black/25 text-purple-100 hover:border-purple-400",
   },
+  pink: {
+    name: "Neon Pink",
+    isLight: false,
+    bg: "bg-[#170713] text-pink-50",
+    navBg: "bg-[#220a1c]/95 border-pink-900/60",
+    cardBg: "bg-[#2b0e24]",
+    cardBorder: "border-pink-900/50 hover:border-pink-500/70",
+    inputBg: "bg-black/35 border-pink-900/60 text-pink-50 placeholder:text-pink-200/50",
+    dropdownBg: "bg-[#33112b] border-pink-700/70 text-pink-50",
+    solidDrawerBg: "bg-[#220a1c] border-pink-800/80 text-pink-50",
+    subtleText: "text-pink-200/75",
+    accentText: "text-pink-400",
+    accentBg: "bg-pink-500 text-white",
+    accentHover: "hover:bg-pink-400",
+    playerBg: "bg-[#220a1c]/95 border-pink-900/60",
+    chipInactive: "border-pink-900/60 bg-black/25 text-pink-200 hover:border-pink-500/60",
+    buttonOutline: "border-pink-800/70 bg-black/25 text-pink-100 hover:border-pink-400",
+  },
+  emerald: {
+    name: "Emerald Studio",
+    isLight: false,
+    bg: "bg-[#051612] text-emerald-50",
+    navBg: "bg-[#08211b]/95 border-emerald-900/60",
+    cardBg: "bg-[#0d2d25]",
+    cardBorder: "border-emerald-900/50 hover:border-emerald-500/70",
+    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-200/50",
+    dropdownBg: "bg-[#10382e] border-emerald-700/70 text-emerald-50",
+    solidDrawerBg: "bg-[#08211b] border-emerald-800/80 text-emerald-50",
+    subtleText: "text-emerald-200/75",
+    accentText: "text-emerald-400",
+    accentBg: "bg-emerald-500 text-slate-950",
+    accentHover: "hover:bg-emerald-400",
+    playerBg: "bg-[#08211b]/95 border-emerald-900/60",
+    chipInactive: "border-emerald-900/60 bg-black/25 text-emerald-200 hover:border-emerald-500/60",
+    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
+  },
   white: {
     name: "Light White",
     isLight: true,
@@ -424,6 +462,13 @@ const THEMES: Record<
   },
 };
 
+function normalizeThemeKey(raw: string | null): ThemeKey {
+  if (!raw) return "midnight";
+  if (raw === "beat22") return "midnight";
+  if (raw in THEMES) return raw as ThemeKey;
+  return "midnight";
+}
+
 function formatTime(sec: number) {
   if (!isFinite(sec) || sec < 0) return "0:00";
   const m = Math.floor(sec / 60);
@@ -434,7 +479,7 @@ function formatTime(sec: number) {
 function getArtistDisplayName(item: Creation): string {
   if (item.artist_name && item.artist_name.trim()) return item.artist_name.trim();
   if (item.user_email && item.user_email.includes("@")) return item.user_email.split("@")[0];
-  return "K Studio Artist";
+  return "Fanqart Artist";
 }
 
 function getArtistSlug(item: Creation): string {
@@ -480,7 +525,6 @@ export default function Home() {
   const [updatingPassword, setUpdatingPassword] = useState(false);
 
   const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
 
   const [showPlansModal, setShowPlansModal] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string>("free");
@@ -516,9 +560,8 @@ export default function Home() {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | "privacy" | null>(null);
+  const [accountModalTab, setAccountModalTab] = useState<"settings" | "account" | null>(null);
 
-  // Only show red dot when there are genuinely unread notifications
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const unreadNotifCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -528,7 +571,16 @@ export default function Home() {
   const [cartItems, setCartItems] = useState<Creation[]>([]);
   const [showCartModal, setShowCartModal] = useState(false);
 
-  const [themeKey, setThemeKey] = useState<ThemeKey>("beat22");
+  const [themeKey, setThemeKey] = useState<ThemeKey>(() => {
+    if (typeof window === "undefined") return "midnight";
+    try {
+      const saved =
+        localStorage.getItem("fanqart_theme") || localStorage.getItem("kstudio_theme");
+      return normalizeThemeKey(saved);
+    } catch {
+      return "midnight";
+    }
+  });
   const theme = THEMES[themeKey];
 
   const [openFilter, setOpenFilter] = useState<string | null>(null);
@@ -589,6 +641,36 @@ export default function Home() {
   const [editThumbUploading, setEditThumbUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  useEffect(() => {
+    try {
+      document.documentElement.dataset.theme = themeKey;
+      localStorage.setItem("fanqart_theme", themeKey);
+      localStorage.setItem("kstudio_theme", themeKey);
+    } catch {
+      // ignore storage errors
+    }
+  }, [themeKey]);
+
+  const purchasedCreationIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const o of orders) {
+      const st = (o.status || "").toLowerCase();
+      if (o.creation_id && (st === "paid" || st === "completed" || st === "fulfilled")) {
+        ids.add(o.creation_id);
+      }
+    }
+    return ids;
+  }, [orders]);
+
+  const canDownloadItem = (item: Creation) => {
+    if (isRoyaltyFreeItem(item)) return true;
+    const isOwner = Boolean(
+      (userId && item.user_id && item.user_id === userId) ||
+        (userEmail && item.user_email && item.user_email === userEmail)
+    );
+    return isOwner || purchasedCreationIds.has(item.id);
+  };
+
   const hasOpenOverlay = Boolean(
     showHelpModal ||
       showPlansModal ||
@@ -604,7 +686,6 @@ export default function Home() {
       editItem
   );
 
-  // Lock background scroll whenever any modal or drawer is open
   useEffect(() => {
     if (!hasOpenOverlay) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
@@ -636,16 +717,14 @@ export default function Home() {
 
   const fetchOrders = async (uid: string | null, email: string | null) => {
     if (!uid && !email) return;
-    setLoadingOrders(true);
     let query = supabase
       .from("orders")
       .select("id, creation_id, buyer_email, amount, type, status, created_at")
       .order("created_at", { ascending: false })
-      .limit(25);
+      .limit(50);
     query = uid ? query.eq("user_id", uid) : query.eq("buyer_email", email!);
     const { data } = await query;
     if (data) setOrders(data as OrderRow[]);
-    setLoadingOrders(false);
   };
 
   const syncUserProfile = async (
@@ -751,9 +830,6 @@ export default function Home() {
 
       const savedPlays = localStorage.getItem("kstudio_plays");
       if (savedPlays) setPlayCounts(JSON.parse(savedPlays));
-
-      const savedTheme = localStorage.getItem("kstudio_theme") as ThemeKey | null;
-      if (savedTheme && THEMES[savedTheme]) setThemeKey(savedTheme);
 
       const savedCart = localStorage.getItem("kstudio_cart");
       if (savedCart) setCartItems(JSON.parse(savedCart));
@@ -946,10 +1022,9 @@ export default function Home() {
   };
 
   const cycleTheme = () => {
-    const order: ThemeKey[] = ["beat22", "gold", "purple", "white"];
-    const next = order[(order.indexOf(themeKey) + 1) % order.length];
+    const idx = THEME_CYCLE.indexOf(themeKey);
+    const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
     setThemeKey(next);
-    localStorage.setItem("kstudio_theme", next);
   };
 
   const cyclePlayMode = () => {
@@ -1488,7 +1563,7 @@ export default function Home() {
     const url = `${window.location.origin}/?collection=${encodeURIComponent(title)}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${title} • K Studio`, url });
+        await navigator.share({ title: `${title} • Fanqart`, url });
         return;
       } catch {
         // fallback
@@ -1729,12 +1804,12 @@ export default function Home() {
   };
 
   const handleShare = async (item: Creation) => {
-    const shareUrl = `${window.location.origin}/?search=${encodeURIComponent(item.title)}`;
+    const shareUrl = `${window.location.origin}/item/${item.id}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: item.title,
-          text: `Check out "${item.title}" (${item.category}) on K Studio!`,
+          text: `Check out "${item.title}" (${item.category}) on Fanqart!`,
           url: shareUrl,
         });
         return;
@@ -1749,6 +1824,10 @@ export default function Home() {
 
   const handleDownload = (item: Creation) => {
     if (!requireAuth()) return;
+    if (!canDownloadItem(item)) {
+      showNotice("Purchase this item first to unlock download.");
+      return;
+    }
     if ((item.category === "Lyrics" || item.category === "Poetry") && item.lyrics_text) {
       const blob = new Blob([`${item.title}\n\n${item.lyrics_text}`], {
         type: "text/plain;charset=utf-8",
@@ -1782,19 +1861,6 @@ export default function Home() {
     return <ImageIcon className={`h-8 w-8 ${theme.accentText}`} />;
   };
 
-  const renderPreviewIcon = (item: Creation, isPlayingRow: boolean) => {
-    if (item.category === "Lyrics" || item.category === "Poetry") {
-      return <BookOpen className="h-3.5 w-3.5" />;
-    }
-    if (item.category === "Cover Art") {
-      return <Eye className="h-3.5 w-3.5" />;
-    }
-    if (isPlayingRow) {
-      return <Pause className="h-3.5 w-3.5" />;
-    }
-    return <Play className="h-3.5 w-3.5 fill-current pl-0.5" />;
-  };
-
   const renderItemCard = (item: Creation, sectionKey = "grid") => {
     const rowKey = `${sectionKey}-${item.id}`;
     const isTextCategory = item.category === "Lyrics" || item.category === "Poetry";
@@ -1808,6 +1874,7 @@ export default function Home() {
     const artistName = getArtistDisplayName(item);
     const artistSlug = getArtistSlug(item);
     const royaltyFree = isRoyaltyFreeItem(item);
+    const unlockedDownload = canDownloadItem(item);
 
     return (
       <div
@@ -1846,26 +1913,28 @@ export default function Home() {
           </div>
 
           <div className="relative mb-1.5 overflow-hidden rounded-md bg-black/30 sm:mb-2 sm:rounded-lg">
-            {item.file_url && item.category === "Cover Art" ? (
-              <img src={item.file_url} alt={item.title} className="aspect-square w-full object-cover" />
-            ) : item.file_url && item.category === "Visualiser" ? (
-              item.thumbnail_url ? (
+            <Link href={`/item/${item.id}`} className="block">
+              {item.file_url && item.category === "Cover Art" ? (
+                <img src={item.file_url} alt={item.title} className="aspect-square w-full object-cover" />
+              ) : item.file_url && item.category === "Visualiser" ? (
+                item.thumbnail_url ? (
+                  <img src={item.thumbnail_url} alt={item.title} className="aspect-square w-full object-cover" />
+                ) : (
+                  <video
+                    src={item.file_url}
+                    muted
+                    preload="metadata"
+                    className="pointer-events-none aspect-square w-full object-cover"
+                  />
+                )
+              ) : item.thumbnail_url ? (
                 <img src={item.thumbnail_url} alt={item.title} className="aspect-square w-full object-cover" />
               ) : (
-                <video
-                  src={item.file_url}
-                  muted
-                  preload="metadata"
-                  className="pointer-events-none aspect-square w-full object-cover"
-                />
-              )
-            ) : item.thumbnail_url ? (
-              <img src={item.thumbnail_url} alt={item.title} className="aspect-square w-full object-cover" />
-            ) : (
-              <div className="flex aspect-square w-full items-center justify-center bg-gradient-to-br from-black/20 to-black/5">
-                {getCategoryIcon(item.category)}
-              </div>
-            )}
+                <div className="flex aspect-square w-full items-center justify-center bg-gradient-to-br from-black/20 to-black/5">
+                  {getCategoryIcon(item.category)}
+                </div>
+              )}
+            </Link>
 
             <div className="absolute bottom-1 left-1 sm:bottom-2 sm:left-2">
               {isTextCategory ? (
@@ -1922,9 +1991,11 @@ export default function Home() {
           </div>
 
           <div className="flex items-center justify-between gap-1">
-            <h2 className="truncate text-[8px] font-bold leading-tight sm:text-sm">
-              {item.title}
-            </h2>
+            <Link href={`/item/${item.id}`} className="min-w-0 flex-1 hover:underline">
+              <h2 className="truncate text-[8px] font-bold leading-tight sm:text-sm">
+                {item.title}
+              </h2>
+            </Link>
             <p className={`shrink-0 text-[8px] font-normal leading-tight sm:text-xs sm:font-medium ${theme.accentText}`}>
               {royaltyFree ? "Free" : `₹${item.price}`}
             </p>
@@ -1972,7 +2043,7 @@ export default function Home() {
             ) : (
               <BuyButton
                 amount={Number(item.price) * 100}
-                name="K Studio"
+                name="Fanqart"
                 description={item.title}
                 customerName={userEmail || undefined}
                 email={userEmail || undefined}
@@ -2026,8 +2097,16 @@ export default function Home() {
 
             {isMenuOpen && (
               <div
-                className={`absolute bottom-full right-0 z-50 mb-1.5 w-36 rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
+                className={`absolute right-0 top-full z-50 mt-1.5 w-36 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
               >
+                <Link
+                  href={`/item/${item.id}`}
+                  onClick={() => setOpenMenuKey(null)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  View Details
+                </Link>
                 <button
                   type="button"
                   onClick={() => {
@@ -2041,17 +2120,19 @@ export default function Home() {
                   <MessageSquare className="h-3.5 w-3.5" />
                   DM Artist
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleDownload(item);
-                    setOpenMenuKey(null);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download
-                </button>
+                {unlockedDownload && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleDownload(item);
+                      setOpenMenuKey(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2104,7 +2185,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2 text-lg font-bold sm:text-xl">
             <Sparkles className={`h-6 w-6 ${theme.accentText}`} />
-            <span>K Studio</span>
+            <span>Fanqart</span>
           </div>
 
           <div className={`hidden max-w-sm flex-1 items-center gap-2 rounded-full border px-4 py-2 md:flex ${theme.inputBg}`}>
@@ -2140,17 +2221,16 @@ export default function Home() {
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            {/* Bug & Upgrade Perks Icon */}
+            {/* Bug Report Icon (arrow removed) */}
             <button
               onClick={() => setShowPerksModal(true)}
               title="Bug Report & Upgrade Perks"
               aria-label="Bug Report & Upgrade Perks"
-              className="relative flex items-center gap-0.5 rounded-full border border-current/15 px-2 py-1 opacity-90 transition hover:opacity-100"
+              className="relative flex items-center gap-1 rounded-full border border-current/15 px-2 py-1 opacity-90 transition hover:opacity-100"
             >
               <Bug className="h-3.5 w-3.5 text-rose-400" />
-              <ArrowUpCircle className={`h-3.5 w-3.5 ${theme.accentText}`} />
               {perkCredits > 0 && (
-                <span className="ml-0.5 rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white">
+                <span className="rounded-full bg-emerald-500 px-1 text-[9px] font-bold text-white">
                   {perkCredits}
                 </span>
               )}
@@ -2234,7 +2314,6 @@ export default function Home() {
                   )}
                 </div>
 
-                {/* Profile icon: photo only, no name text */}
                 <div className="relative">
                   <button
                     onClick={() => {
@@ -2306,16 +2385,14 @@ export default function Home() {
                         Purchases
                       </Link>
 
-                      <button
-                        onClick={() => {
-                          setShowProfileMenu(false);
-                          setAccountModalTab("privacy");
-                        }}
+                      <Link
+                        href="/privacy"
+                        onClick={() => setShowProfileMenu(false)}
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-black/15"
                       >
                         <Shield className="h-3.5 w-3.5" />
                         Privacy Policy
-                      </button>
+                      </Link>
 
                       <Link
                         href="/terms"
@@ -2477,7 +2554,7 @@ export default function Home() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}>K Studio Collection</span>
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${theme.accentText}`}>Fanqart Collection</span>
                 <h1 className="mt-1 text-2xl font-extrabold sm:text-4xl">{discoveryView.title}</h1>
                 <p className={`mt-2 text-xs sm:text-sm ${theme.subtleText}`}>{collectionItems.length} items • Curated for creators &amp; artists</p>
 
@@ -2522,7 +2599,7 @@ export default function Home() {
           <div className="mt-5 grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
               {collectionLayout === "grid" ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {collectionItems.map((item) => renderItemCard(item, `col-${discoveryView.title}`))}
                 </div>
               ) : (
@@ -2532,8 +2609,10 @@ export default function Home() {
                       <div className="flex min-w-0 items-center gap-3">
                         <span className={`w-5 text-xs font-bold ${theme.subtleText}`}>{idx + 1}</span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold">{item.title}</p>
-                          <Link href={`/artist/${encodeURIComponent(getArtistSlug(item))}`} className={`text-[11px] hover:underline ${theme.accentText}`}>
+                          <Link href={`/item/${item.id}`} className="truncate text-sm font-bold hover:underline">
+                            {item.title}
+                          </Link>
+                          <Link href={`/artist/${encodeURIComponent(getArtistSlug(item))}`} className={`block text-[11px] hover:underline ${theme.accentText}`}>
                             {getArtistDisplayName(item)}
                           </Link>
                         </div>
@@ -2700,7 +2779,7 @@ export default function Home() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 sm:gap-3 lg:gap-4">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5 lg:gap-4">
                 {filteredCreations.map((item) => renderItemCard(item, "feed"))}
               </div>
             )}
@@ -2708,14 +2787,14 @@ export default function Home() {
         </>
       )}
 
-      {/* Footer */}
+      {/* Footer (Refund Policy removed, Privacy Policy -> /privacy) */}
       <footer className={`mt-16 border-t ${theme.navBg}`}>
         <div className="mx-auto max-w-6xl px-4 py-12">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
             <div className="lg:col-span-1">
               <div className="flex items-center gap-2 text-xl font-bold">
                 <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
-                <span>K Studio</span>
+                <span>Fanqart</span>
               </div>
               <p className={`mt-3 text-xs leading-relaxed ${theme.subtleText}`}>
                 A modern marketplace for original beats, lyrics, poetry, compositions, cover art, and visualizers.
@@ -2737,8 +2816,7 @@ export default function Home() {
               <h4 className="mb-3 text-xs font-bold uppercase tracking-wider">Company</h4>
               <ul className={`space-y-2 text-xs ${theme.subtleText}`}>
                 <li><Link href="/terms" className="hover:underline">Terms &amp; Conditions</Link></li>
-                <li><button onClick={() => setAccountModalTab("privacy")} className="hover:underline">Privacy Policy</button></li>
-                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">Refund Policy</button></li>
+                <li><Link href="/privacy" className="hover:underline">Privacy Policy</Link></li>
                 <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">Contact Us</button></li>
                 <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">About Us</button></li>
               </ul>
@@ -2779,22 +2857,18 @@ export default function Home() {
           </div>
 
           <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-current/10 pt-6 sm:flex-row">
-            <p className={`text-xs ${theme.subtleText}`}>© 2026 K Studio. All rights reserved.</p>
+            <p className={`text-xs ${theme.subtleText}`}>© 2026 Fanqart. All rights reserved.</p>
           </div>
         </div>
       </footer>
 
-      {/* Profile Account / Settings / Privacy Modal */}
+      {/* Profile Account / Settings Modal */}
       {accountModalTab && (
         <div onClick={() => setAccountModalTab(null)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
           <div onClick={(e) => e.stopPropagation()} className={`max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
               <h3 className="text-lg font-bold">
-                {accountModalTab === "settings"
-                  ? "Settings"
-                  : accountModalTab === "account"
-                  ? "Manage Account"
-                  : "Privacy Policy"}
+                {accountModalTab === "settings" ? "Settings" : "Manage Account"}
               </h3>
               <button onClick={() => setAccountModalTab(null)}><X className="h-5 w-5" /></button>
             </div>
@@ -2806,6 +2880,10 @@ export default function Home() {
                   <p className={`mt-1 text-xs ${theme.subtleText}`}>
                     Active mode: {playMode === "order" ? "In Order" : playMode === "repeat" ? "Loop Track" : "Shuffle"}
                   </p>
+                </div>
+                <div className="flex gap-3 text-xs">
+                  <Link href="/privacy" className="underline">Privacy Policy</Link>
+                  <Link href="/terms" className="underline">Terms &amp; Conditions</Link>
                 </div>
               </div>
             )}
@@ -2838,13 +2916,6 @@ export default function Home() {
                     {updatingPassword ? "Updating..." : "Update Password"}
                   </button>
                 </form>
-              </div>
-            )}
-
-            {accountModalTab === "privacy" && (
-              <div className={`mt-4 space-y-2.5 text-xs leading-relaxed ${theme.subtleText}`}>
-                <p>K Studio uses your email and authentication session strictly to manage creator uploads, licensing orders, collaborations, and favorites.</p>
-                <p>OAuth profile fields (name/avatar) are fetched only to personalize your account and can be edited anytime.</p>
               </div>
             )}
           </div>
@@ -2886,7 +2957,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* Secured DM Drawer (Solid opaque on mobile & desktop) */}
+      {/* Secured DM Drawer */}
       {showDmDrawer && (
         <div onClick={() => setShowDmDrawer(false)} className="fixed inset-0 z-50 flex justify-end overflow-hidden bg-black/80">
           <div onClick={(e) => e.stopPropagation()} className={`flex h-full w-full max-w-md flex-col border-l p-5 shadow-2xl ${theme.solidDrawerBg}`}>
@@ -2932,7 +3003,6 @@ export default function Home() {
                 <h3 className="flex items-center gap-2 text-lg font-bold">
                   <Bug className="h-4 w-4 text-rose-400" />
                   <span>Bug &amp; Upgrade Perks</span>
-                  <ArrowUpCircle className={`h-4 w-4 ${theme.accentText}`} />
                 </h3>
                 <p className={`text-xs ${theme.subtleText}`}>Your balance: {perkCredits} Perk Credits</p>
               </div>
@@ -2945,7 +3015,6 @@ export default function Home() {
                   Report Bug
                 </button>
                 <button type="button" onClick={() => setReportType("upgrade")} className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold ${reportType === "upgrade" ? theme.accentBg : theme.buttonOutline}`}>
-                  <ArrowUpCircle className="h-3.5 w-3.5" />
                   Suggest Upgrade
                 </button>
               </div>
@@ -3042,22 +3111,46 @@ export default function Home() {
         </div>
       )}
 
-      {/* Cart, License, Collab, Readers & Edit Modals */}
+      {/* Detailed Cart Modal */}
       {showCartModal && (
         <div onClick={() => setShowCartModal(false)} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/80 p-4">
           <div onClick={(e) => e.stopPropagation()} className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${theme.solidDrawerBg}`}>
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
-              <div><h3 className="text-lg font-bold">Your Cart ({cartItems.length})</h3><p className={`text-xs ${theme.subtleText}`}>Review your selected items before checkout</p></div>
+              <div><h3 className="text-lg font-bold">Your Cart ({cartItems.length})</h3><p className={`text-xs ${theme.subtleText}`}>Full item details before checkout</p></div>
               <button onClick={() => setShowCartModal(false)}><X className="h-5 w-5" /></button>
             </div>
-            <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
+            <div className="mt-4 max-h-80 space-y-3 overflow-y-auto pr-1">
               {cartItems.length === 0 ? (
                 <p className={`py-6 text-center text-sm ${theme.subtleText}`}>Your cart is currently empty.</p>
               ) : (
                 cartItems.map((it) => (
-                  <div key={it.id} className="flex items-center gap-3 rounded-xl border border-current/10 bg-black/15 p-3">
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{it.title}</p><p className={`text-[11px] ${theme.subtleText}`}>{it.category} • {it.rights}</p></div>
-                    <div className="flex items-center gap-3"><span className={`text-sm font-extrabold ${theme.accentText}`}>₹{it.price.toLocaleString("en-IN")}</span><button onClick={() => removeFromCart(it.id)} className="text-rose-500"><Trash2 className="h-4 w-4" /></button></div>
+                  <div key={it.id} className="flex items-start gap-3 rounded-xl border border-current/10 bg-black/15 p-3">
+                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-black/30">
+                      {it.thumbnail_url || it.file_url ? (
+                        <img src={it.thumbnail_url || it.file_url || ""} alt={it.title} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">{getCategoryIcon(it.category)}</div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/item/${it.id}`} onClick={() => setShowCartModal(false)} className="truncate text-sm font-bold hover:underline">
+                        {it.title}
+                      </Link>
+                      <p className={`text-[11px] ${theme.subtleText}`}>
+                        {getArtistDisplayName(it)} • {it.category} • {it.rights}
+                      </p>
+                      <p className={`mt-0.5 text-[10px] ${theme.subtleText}`}>
+                        {[it.bpm ? `${it.bpm} BPM` : null, it.key_scale || null, it.mood || null].filter(Boolean).join(" • ") || "Digital Creation"}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <span className={`text-sm font-extrabold ${theme.accentText}`}>
+                        {isRoyaltyFreeItem(it) ? "Free" : `₹${Number(it.price || 0).toLocaleString("en-IN")}`}
+                      </span>
+                      <button onClick={() => removeFromCart(it.id)} className="text-rose-500 hover:opacity-80" title="Remove">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -3118,7 +3211,7 @@ export default function Home() {
                 </div>
                 {paymentMethod === "qr" && (
                   <div className="rounded-xl border border-zinc-800 bg-white p-4 text-center text-zinc-900">
-                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=kstudio@upi&pn=K%20Studio&am=${activeChosenTier.price}&cu=INR`)}`} alt="UPI QR Code" className="mx-auto h-36 w-36 rounded-lg" />
+                    <img src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=fanqart@upi&pn=Fanqart&am=${activeChosenTier.price}&cu=INR`)}`} alt="UPI QR Code" className="mx-auto h-36 w-36 rounded-lg" />
                     <p className="mt-2 text-xs font-bold">Scan with GPay, PhonePe, or Paytm</p>
                   </div>
                 )}

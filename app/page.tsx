@@ -634,7 +634,6 @@ export default function Home() {
   const [editThumbUploading, setEditThumbUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Restore collection/category state across refresh
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -2075,17 +2074,16 @@ export default function Home() {
               <MoreVertical className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             </button>
 
-            {/* Pop-up below & right of card, clamped within viewport */}
             {isMenuOpen && (
               <div
-                className={`absolute right-0 top-full z-[999] mt-1.5 w-40 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
+                className={`absolute right-0 top-full z-[999] mt-1 w-36 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
               >
                 <Link
                   href={`/item/${item.id}`}
                   onClick={() => setOpenMenuKey(null)}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3 w-3" />
                   View Details
                 </Link>
                 <button
@@ -2096,9 +2094,9 @@ export default function Home() {
                     setShowDmDrawer(true);
                     setOpenMenuKey(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
                 >
-                  <MessageSquare className="h-3.5 w-3.5" />
+                  <MessageSquare className="h-3 w-3" />
                   DM Artist
                 </button>
                 <button
@@ -2107,12 +2105,12 @@ export default function Home() {
                     handleShare(item);
                     setOpenMenuKey(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
                 >
                   {copiedId === item.id ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <Check className="h-3 w-3 text-emerald-500" />
                   ) : (
-                    <Share2 className="h-3.5 w-3.5" />
+                    <Share2 className="h-3 w-3" />
                   )}
                   {copiedId === item.id ? "Copied!" : "Share"}
                 </button>

@@ -159,6 +159,14 @@ type DiscoveryView = {
   style: PlaylistStyle;
 };
 
+type MenuState = {
+  key: string;
+  item: Creation;
+  artistName: string;
+  top: number;
+  left: number;
+};
+
 const THEME_CYCLE: ThemeKey[] = ["pink", "emerald", "gold", "purple", "white"];
 
 const CATEGORIES = [
@@ -488,7 +496,7 @@ export default function Home() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<MenuState | null>(null);
 
   const [profile, setProfile] = useState<ProfileMeta>({
     displayName: "",
@@ -705,6 +713,14 @@ export default function Home() {
     };
   }, [hasOpenOverlay]);
 
+  // Close floating 3-dots popup on scroll so it never detaches from its card
+  useEffect(() => {
+    if (!menuState) return;
+    const closeMenu = () => setMenuState(null);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => window.removeEventListener("scroll", closeMenu, true);
+  }, [menuState]);
+
   const showNotice = (msg: string) => {
     setInlineNotice(msg);
     setTimeout(() => setInlineNotice(null), 3000);
@@ -792,7 +808,7 @@ export default function Home() {
         setShowNotifModal(false);
         setShowProfileMenu(false);
         setOpenFilter(null);
-        setOpenMenuKey(null);
+        setMenuState(null);
       }
     };
     document.addEventListener("mousedown", handleOutsideMouseDown);
@@ -1856,6 +1872,32 @@ export default function Home() {
     return <ImageIcon className={`h-8 w-8 ${theme.accentText}`} />;
   };
 
+  const toggleMenuAtButton = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    rowKey: string,
+    item: Creation,
+    artistName: string
+  ) => {
+    if (menuState?.key === rowKey) {
+      setMenuState(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 148;
+    const menuHeight = 112;
+    const pad = 12;
+    const left = Math.min(
+      Math.max(pad, rect.right - menuWidth),
+      window.innerWidth - menuWidth - pad
+    );
+    const fitsBelow = rect.bottom + 8 + menuHeight < window.innerHeight - pad;
+    const top = fitsBelow
+      ? rect.bottom + 8
+      : Math.max(pad, rect.top - menuHeight - 8);
+
+    setMenuState({ key: rowKey, item, artistName, top, left });
+  };
+
   const renderItemCard = (item: Creation, sectionKey = "grid") => {
     const rowKey = `${sectionKey}-${item.id}`;
     const isTextCategory = item.category === "Lyrics" || item.category === "Poetry";
@@ -1865,7 +1907,7 @@ export default function Home() {
       (userId && item.user_id && item.user_id === userId) ||
         (userEmail && item.user_email && item.user_email === userEmail)
     );
-    const isMenuOpen = openMenuKey === rowKey;
+    const isMenuOpen = menuState?.key === rowKey;
     const artistName = getArtistDisplayName(item);
     const artistSlug = getArtistSlug(item);
     const royaltyFree = isRoyaltyFreeItem(item);
@@ -2067,55 +2109,13 @@ export default function Home() {
           <div className="relative shrink-0" data-dismiss-root>
             <button
               type="button"
-              onClick={() => setOpenMenuKey(isMenuOpen ? null : rowKey)}
+              onClick={(e) => toggleMenuAtButton(e, rowKey, item, artistName)}
               title="More options"
+              aria-expanded={isMenuOpen}
               className={`inline-flex rounded-full border p-1 transition sm:p-1 ${theme.buttonOutline}`}
             >
               <MoreVertical className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             </button>
-
-            {isMenuOpen && (
-              <div
-                className={`absolute right-0 top-full z-[999] mt-1 w-36 max-w-[calc(100vw-24px)] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
-              >
-                <Link
-                  href={`/item/${item.id}`}
-                  onClick={() => setOpenMenuKey(null)}
-                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  View Details
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!requireAuth()) return;
-                    setDmRecipient(item.user_email || artistName);
-                    setShowDmDrawer(true);
-                    setOpenMenuKey(null);
-                  }}
-                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
-                >
-                  <MessageSquare className="h-3 w-3" />
-                  DM Artist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleShare(item);
-                    setOpenMenuKey(null);
-                  }}
-                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[10px] font-medium hover:bg-black/15"
-                >
-                  {copiedId === item.id ? (
-                    <Check className="h-3 w-3 text-emerald-500" />
-                  ) : (
-                    <Share2 className="h-3 w-3" />
-                  )}
-                  {copiedId === item.id ? "Copied!" : "Share"}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -2223,7 +2223,6 @@ export default function Home() {
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            {/* Bug Icon only */}
             <button
               onClick={() => setShowPerksModal(true)}
               title="Bug Report & Upgrade Perks"
@@ -2806,6 +2805,52 @@ export default function Home() {
             )}
           </section>
         </>
+      )}
+
+      {/* Floating 3-dots Pop-up (Unclipped, direct pop-up without scroll) */}
+      {menuState && (
+        <div
+          data-dismiss-root
+          style={{ top: menuState.top, left: menuState.left, width: 148 }}
+          className={`fixed z-[999] rounded-xl border p-1 shadow-2xl ${theme.dropdownBg}`}
+        >
+          <Link
+            href={`/item/${menuState.item.id}`}
+            onClick={() => setMenuState(null)}
+            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            View Details
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireAuth()) return;
+              setDmRecipient(menuState.item.user_email || menuState.artistName);
+              setShowDmDrawer(true);
+              setMenuState(null);
+            }}
+            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            DM Artist
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              handleShare(menuState.item);
+              setMenuState(null);
+            }}
+            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium hover:bg-black/15"
+          >
+            {copiedId === menuState.item.id ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5" />
+            )}
+            {copiedId === menuState.item.id ? "Copied!" : "Share"}
+          </button>
+        </div>
       )}
 
       {/* Footer (Refund Policy removed, Privacy Policy -> /privacy) */}

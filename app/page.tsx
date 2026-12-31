@@ -2883,8 +2883,9 @@ export default function Home() {
               <ul className={`space-y-2 text-xs ${theme.subtleText}`}>
                 <li><Link href="/terms" className="hover:underline">Terms &amp; Conditions</Link></li>
                 <li><Link href="/privacy" className="hover:underline">Privacy Policy</Link></li>
-                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">Contact Us</button></li>
-                <li><button onClick={() => setShowHelpModal(true)} className="hover:underline">About Us</button></li>
+                <li><Link href="/contact" className="hover:underline">Contact Us</Link></li>
+<li><Link href="/about" className="hover:underline">About Us</Link></li>
+<li><Link href="/follow" className="hover:underline">Follow Us</Link></li>
               </ul>
             </div>
 

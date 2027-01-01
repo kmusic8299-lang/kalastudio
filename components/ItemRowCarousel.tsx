@@ -87,7 +87,7 @@ export default function ItemRowCarousel({
         </div>
       </div>
 
-      {/* Horizontal Row: Phone par 4 items, PC par 5 items */}
+      {/* Horizontal Row: Phone par 3 items, PC par 5 items */}
       <div
         ref={scrollRef}
         className="flex gap-1.5 sm:gap-4 overflow-x-auto scroll-smooth pb-2"
@@ -96,7 +96,7 @@ export default function ItemRowCarousel({
         {visibleItems.map((item, idx) => (
           <div
             key={item.id || idx}
-            className="shrink-0 w-[calc(25%-5px)] sm:w-[calc(20%-13px)]"
+            className="shrink-0 w-[calc(33.333%-6px)] sm:w-[calc(20%-13px)]"
           >
             {renderCard(item)}
           </div>

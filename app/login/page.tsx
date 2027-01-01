@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type ThemeKey = "beat22" | "gold" | "purple" | "white";
+type ThemeKey = "pink" | "emerald" | "gold" | "purple" | "white";
 type AuthMode = "login" | "signup" | "forgot" | "reset";
 
 const THEMES: Record<
@@ -34,16 +34,28 @@ const THEMES: Record<
     isLight: boolean;
   }
 > = {
-  beat22: {
-    bg: "bg-[#050b1f] text-slate-100",
-    cardBg: "bg-[#0b1636]",
-    cardBorder: "border-blue-900/50",
-    inputBg: "bg-black/30 border-white/15 text-white placeholder:text-slate-400",
-    subtleText: "text-slate-400",
-    accentText: "text-sky-400",
-    accentBg: "bg-blue-500 text-white",
-    accentHover: "hover:bg-blue-400",
-    buttonOutline: "border-white/15 bg-black/25 text-slate-100 hover:border-white/40",
+  pink: {
+    bg: "bg-[#170713] text-pink-50",
+    cardBg: "bg-[#240b1e]",
+    cardBorder: "border-pink-900/60",
+    inputBg: "bg-black/35 border-pink-900/60 text-pink-50 placeholder:text-pink-300/50",
+    subtleText: "text-pink-200/70",
+    accentText: "text-pink-400",
+    accentBg: "bg-pink-500 text-white",
+    accentHover: "hover:bg-pink-400",
+    buttonOutline: "border-pink-800/70 bg-black/25 text-pink-100 hover:border-pink-400",
+    isLight: false,
+  },
+  emerald: {
+    bg: "bg-[#051612] text-emerald-50",
+    cardBg: "bg-[#0a261f]",
+    cardBorder: "border-emerald-900/60",
+    inputBg: "bg-black/35 border-emerald-900/60 text-emerald-50 placeholder:text-emerald-300/50",
+    subtleText: "text-emerald-200/70",
+    accentText: "text-emerald-400",
+    accentBg: "bg-emerald-500 text-zinc-950",
+    accentHover: "hover:bg-emerald-400",
+    buttonOutline: "border-emerald-800/70 bg-black/25 text-emerald-100 hover:border-emerald-400",
     isLight: false,
   },
   gold: {
@@ -103,7 +115,7 @@ function AuthForm() {
   const searchParams = useSearchParams();
   const initialMode = getInitialMode(searchParams.get("mode"));
 
-  const [themeKey, setThemeKey] = useState<ThemeKey>("beat22");
+  const [themeKey, setThemeKey] = useState<ThemeKey>("pink");
   const theme = THEMES[themeKey];
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -130,12 +142,23 @@ function AuthForm() {
   };
 
   useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem("kstudio_theme") as ThemeKey | null;
-      if (savedTheme && THEMES[savedTheme]) setThemeKey(savedTheme);
-    } catch {
-      // ignore storage errors
-    }
+    const sync = () => {
+      try {
+        const saved =
+          localStorage.getItem("fanqart_theme") ||
+          localStorage.getItem("kstudio_theme") ||
+          document.documentElement.dataset.theme ||
+          "pink";
+        const key: ThemeKey = saved in THEMES ? (saved as ThemeKey) : "pink";
+        setThemeKey(key);
+        document.documentElement.dataset.theme = key;
+      } catch {
+        // ignore storage errors
+      }
+    };
+    sync();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, []);
 
   useEffect(() => {
@@ -329,7 +352,7 @@ function AuthForm() {
         </Link>
         <div className="flex items-center gap-1.5 font-bold">
           <Sparkles className={`h-5 w-5 ${theme.accentText}`} />
-          <span>K Studio</span>
+          <span>Fanqart</span>
         </div>
       </div>
 
@@ -347,12 +370,12 @@ function AuthForm() {
         </h1>
         <p className={`mt-1 text-sm ${theme.subtleText}`}>
           {mode === "signup"
-            ? "Choose how you would like to sign up for K Studio."
+            ? "Choose how you would like to sign up for Fanqart."
             : mode === "forgot"
             ? "Enter your email and we will send a password reset link."
             : mode === "reset"
             ? "Enter your new password below."
-            : "Log in to your K Studio account."}
+            : "Log in to your Fanqart account."}
         </p>
 
         {errorMsg && (
@@ -730,7 +753,7 @@ function AuthForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#050b1f]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#170713]" />}>
       <AuthForm />
     </Suspense>
   );
